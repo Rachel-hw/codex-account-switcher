@@ -1,0 +1,59 @@
+src/operations.ts
+  s_9965eb8145828c::t_2dcda8d886e05b 1-125
+tsconfig.json
+  s_9965eb8145828c::t_2dcda8d886e05b 1-14
+src/useAccounts.ts
+  s_9965eb8145828c::t_2dcda8d886e05b 1-168
+src/QuotaDetail.tsx
+  s_9965eb8145828c::t_2dcda8d886e05b 1-126
+test/quota.test.ts
+  s_9965eb8145828c::t_2dcda8d886e05b 1-119
+test/refresh.test.ts
+  s_9965eb8145828c::t_2dcda8d886e05b 1-140
+README.md
+  s_9965eb8145828c::t_1d397fbf66967c 5-12,40-61,63
+  s_9965eb8145828c::t_2dcda8d886e05b 1-4,13-39,62
+src/manage-accounts.tsx
+  s_9965eb8145828c::t_2dcda8d886e05b 1-240
+src/quota.ts
+  s_9965eb8145828c::t_2dcda8d886e05b 1-182
+.github/workflows/release.yml
+  s_9965eb8145828c::t_ee17f29aae3a0c 1-67
+package.json
+  s_9965eb8145828c::t_77ea7659b4b3e0 3-4,8,47-48,58-59
+  s_9965eb8145828c::t_2dcda8d886e05b 1-2,5-7,9-46,49-57,60
+.gitignore
+  s_9965eb8145828c::t_77ea7659b4b3e0 5-8
+  s_9965eb8145828c::t_2dcda8d886e05b 1-4
+src/mac.ts
+  s_9965eb8145828c::t_2dcda8d886e05b 1-213
+.npmrc
+  s_9965eb8145828c::t_2dcda8d886e05b 1
+scripts/verify-bundle.mjs
+  s_9965eb8145828c::t_ee17f29aae3a0c 1-10,15-23,25-29
+  s_9965eb8145828c::t_1d397fbf66967c 11-14,24
+test/operations.test.ts
+  s_9965eb8145828c::t_2dcda8d886e05b 1-176
+src/refreshPanel.ts
+  s_9965eb8145828c::t_2dcda8d886e05b 1-38
+src/preview.ts
+  s_9965eb8145828c::t_2dcda8d886e05b 1-65
+package-lock.json
+  s_9965eb8145828c::t_4360bbbf519bdf 1-2386
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "10dd20bde314bd4be2e290cf8b8a560bd535633f",
+  "prompts": {},
+  "sessions": {
+    "s_9965eb8145828c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28352-b339-71e2-b8fe-b1dae520bceb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rachel-hw <115200160+Rachel-hw@users.noreply.github.com>"
+    }
+  }
+}
