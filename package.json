@@ -1,0 +1,60 @@
+{
+  "name": "codex-account-switcher",
+  "version": "0.0.1",
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "title": "Codex Account Switcher",
+  "description": "在同一套 Codex 本地环境中切换多个原生登录账号并查看额度。",
+  "icon": "icon.png",
+  "author": "Rachel-hw",
+  "platforms": [
+    "macOS"
+  ],
+  "categories": [
+    "Developer Tools"
+  ],
+  "private": true,
+  "commands": [
+    {
+      "name": "manage-accounts",
+      "title": "Manage Codex Accounts",
+      "description": "添加和切换 Codex 账号，查看剩余额度、重置时间和重置卡。",
+      "keywords": [
+        "管理",
+        "切换",
+        "账号",
+        "额度",
+        "重置卡",
+        "switch",
+        "codex",
+        "ocx"
+      ],
+      "mode": "view"
+    }
+  ],
+  "preferences": [
+    {
+      "name": "ocxPath",
+      "type": "file",
+      "title": "OpenCodex CLI",
+      "description": "默认自动查找 ocx。存在多个安装版本时可指定可执行文件。",
+      "required": false
+    }
+  ],
+  "scripts": {
+    "dev": "ray develop",
+    "build": "ray build -e dist",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "bundle": "mkdir -p dist && ray bundle --exit-on-error -o dist/codex-account-switcher.rayext && node scripts/verify-bundle.mjs"
+  },
+  "dependencies": {
+    "@raycast/api": "2.17.1",
+    "smol-toml": "^1.4.2"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "tsx": "^4.20.6",
+    "prettier": "^3.6.2"
+  },
+  "repository": "github:Rachel-hw/codex-account-switcher"
+}

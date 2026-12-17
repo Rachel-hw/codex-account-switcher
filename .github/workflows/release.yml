@@ -1,0 +1,67 @@
+name: Build and release Raycast extension
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.22.2'
+          cache: npm
+      - name: Check release version
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(node -p "require('./package.json').version")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$GITHUB_REF_NAME" == "v$version" ]] || {
+            echo "::error::Expected tag v$version for this package"
+            exit 1
+          }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run bundle
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: raycast-extension
+          path: |
+            dist/codex-account-switcher.rayext
+            dist/codex-account-switcher.rayext.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: raycast-extension
+      - name: Verify and publish the tested bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check codex-account-switcher.rayext.sha256
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Codex Account Switcher $GITHUB_REF_NAME" \
+            --notes '下载下方的 `codex-account-switcher.rayext`，双击导入 Raycast，搜索 **Manage Codex Accounts**。需要 macOS 和 OpenCodex，使用时保持 Codex 路由集成关闭。' \
+            --generate-notes \
+            codex-account-switcher.rayext codex-account-switcher.rayext.sha256
