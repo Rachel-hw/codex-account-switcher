@@ -1,0 +1,65 @@
+src/manage-accounts.tsx
+  s_9965eb8145828c::t_67e1e12da60ffd 13,18-24,28-34,38,46-47,49,55,62-63,73,75,77,93
+  s_9965eb8145828c::t_446f712cb2d7b1 107,170,185-191
+  s_9965eb8145828c::t_e8d4c6383d0c95 74,76,177
+src/quota.ts
+  s_9965eb8145828c::t_e8d4c6383d0c95 17
+  s_9965eb8145828c::t_ad03ad60292ac0 21
+README.md
+  s_9965eb8145828c::t_00a61565fb5a41 14
+  s_9965eb8145828c::t_446f712cb2d7b1 23,34
+test/localProfiles.test.ts
+  s_9965eb8145828c::t_67e1e12da60ffd 46,246
+  s_9965eb8145828c::t_e8d4c6383d0c95 222,226,230,256,258,269,271-272,275,294-338
+  s_9965eb8145828c::t_f0cf77aa663509 188-221,223-225,227-229,231-245,247-255,257,259-268,270,273-274,276-293
+src/useAccounts.ts
+  s_9965eb8145828c::t_e8d4c6383d0c95 43,49,71,73,83,89
+  s_9965eb8145828c::t_67e1e12da60ffd 34-35,204,210
+  s_9965eb8145828c::t_446f712cb2d7b1 7,9,36-40,50-59,63,65-70,72,74-82,84-88,90-94,98,108,121,149,185-188,230-233,235-238,250
+src/QuotaDetail.tsx
+  s_9965eb8145828c::t_e8d4c6383d0c95 87,93
+package.json
+  s_9965eb8145828c::t_00a61565fb5a41 3
+src/localProfiles.ts
+  s_9965eb8145828c::t_ad03ad60292ac0 5,179-181,186-187,189,191-193,196-203,205
+  s_9965eb8145828c::t_67e1e12da60ffd 78-79,111,115-123,125-130,133-134,137
+  s_9965eb8145828c::t_e8d4c6383d0c95 114,124,178,188,190
+  s_9965eb8145828c::t_446f712cb2d7b1 46-51,182-185,194-195,204
+src/codexClient.ts
+  s_9965eb8145828c::t_e8d4c6383d0c95 27,30,66,80,86
+  s_9965eb8145828c::t_ad03ad60292ac0 25-26,51,56-57,61-65,67-71,77-79,81-85,97-98
+  s_9965eb8145828c::t_67e1e12da60ffd 28-29,42,93,99,103
+  s_9965eb8145828c::t_446f712cb2d7b1 7-20,114-122
+src/preview.ts
+  s_9965eb8145828c::t_e8d4c6383d0c95 16
+  s_9965eb8145828c::t_ad03ad60292ac0 12-15,18-20,57
+  s_9965eb8145828c::t_446f712cb2d7b1 17,25-29
+test/quota.test.ts
+  s_9965eb8145828c::t_ad03ad60292ac0 38,45,49-50
+  s_9965eb8145828c::t_446f712cb2d7b1 17-25,42,72-75
+  s_9965eb8145828c::t_e8d4c6383d0c95 39,53
+src/mac.ts
+  s_9965eb8145828c::t_67e1e12da60ffd 1,4,123-124,127-131,133-143,146
+src/operations.ts
+  s_9965eb8145828c::t_67e1e12da60ffd 12,100,106
+package-lock.json
+  s_9965eb8145828c::t_49a340b4856b6d 3,9
+test/operations.test.ts
+  s_9965eb8145828c::t_bea730a69e9498 3,158-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "58038443a4d275311bdc34b90e5bd08652a6f0b5",
+  "prompts": {},
+  "sessions": {
+    "s_9965eb8145828c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28352-b339-71e2-b8fe-b1dae520bceb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rachel-hw <115200160+Rachel-hw@users.noreply.github.com>"
+    }
+  }
+}
