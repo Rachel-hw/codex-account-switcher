@@ -1,8 +1,8 @@
 {
   "name": "codex-account-switcher",
-  "version": "0.0.1",
+  "version": "0.0.2",
   "$schema": "https://www.raycast.com/schemas/extension.json",
-  "title": "Codex Account Switcher",
+  "title": "Codex Profiles",
   "description": "在同一套 Codex 本地环境中切换多个原生登录账号并查看额度。",
   "icon": "icon.png",
   "author": "Rachel-hw",
@@ -24,6 +24,8 @@
         "账号",
         "额度",
         "重置卡",
+        "Codex Profiles",
+        "profiles",
         "switch",
         "codex",
         "ocx"

@@ -1,40 +1,54 @@
-# Codex Account Switcher
+# Codex Profiles
 
-这个 macOS Raycast 扩展用 OpenCodex 管理同一台 Mac 上的多个原生 Codex 登录。沿用现有账号、Skills、MCP 配置和本地记忆目录。若这些账号无权访问同一批资料，请使用独立环境。
+在 macOS 上用一个 Raycast 面板管理多个 Codex 登录。切换后继续使用同一个本地目录里的 Skills、MCP、Memory 和会话记录。新用户只需 Raycast 和支持文件登录的 Codex 桌面端，**无需单独安装 OpenCodex、Node.js 或 Codex CLI**。
 
-[下载最新版 .rayext](https://github.com/Rachel-hw/codex-account-switcher/releases/latest/download/codex-account-switcher.rayext) · [版本记录](https://github.com/Rachel-hw/codex-account-switcher/releases) · [构建状态](https://github.com/Rachel-hw/codex-account-switcher/actions/workflows/release.yml)
+[下载 Codex-Profiles.zip（已编译）](https://github.com/Rachel-hw/codex-account-switcher/releases/latest/download/Codex-Profiles.zip) · [版本记录和校验文件](https://github.com/Rachel-hw/codex-account-switcher/releases) · [构建状态](https://github.com/Rachel-hw/codex-account-switcher/actions/workflows/release.yml)
 
-## 安装
+> 从 v0.0.2 起支持独立模式。请选择 **Codex-Profiles.zip**。GitHub 的 Source code 是源码包，公开版 Raycast 2.17.1 无法直接导入 `.rayext`。
 
-1. 准备 [Raycast](https://www.raycast.com/) 和支持 Native Main Profiles 的 [OpenCodex](https://opencodex.me/zh-cn/reference/cli/providers-accounts/)。先登录 Codex 桌面端，并在 OpenCodex 的 Route 中关闭 Codex 集成，保持后台服务运行。
-2. 从 Releases 下载 `codex-account-switcher.rayext`，双击导入 Raycast。若需要检查下载完整性，将同一版本的 `.sha256` 文件一并下载，在下载目录执行 `shasum -a 256 -c codex-account-switcher.rayext.sha256`。
-3. 在 Raycast 中搜索 **Manage Codex Accounts**，按需绑定快捷键。
+## 第一次使用
 
-## 使用
+1. 安装 [Raycast](https://www.raycast.com/) 和 [Codex 桌面端](https://chatgpt.com/codex)，将桌面端放入「应用程序」。在桌面端用第一个 ChatGPT 账号登录。
+2. 解压上方的 **Codex-Profiles.zip**，把 **Codex Profiles** 文件夹放到方便保留的位置。
+3. 打开 Raycast，搜索 **Import Extension**，选择刚解压的 **Codex Profiles** 文件夹。该文件夹里应直接包含 `package.json` 和 `manage-accounts.js`。若找不到导入命令，请先登录 Raycast 并更新到最新版本。
+4. 在 Raycast 搜索 **Manage Codex Accounts**。选中「登记当前账号」，按回车取名，例如「个人」。按 **⌘N** 添加「工作」，在浏览器中选择另一个账号，登录完成前保持面板打开。添加后仍使用第一个账号。
+5. 要切换时，先等任务结束，按 **⌘Q** 完全退出 Codex 桌面端。打开管理面板，选中「其他账号」中的目标，按回车。插件确认切换成功后会重新打开桌面端。
 
-- 在 Raycast 中运行 **Manage Codex Accounts** 查看账号详情。按 **⌘N** 添加自定义名称的账号。首次登记会使用当前登录，之后会打开浏览器登录新账号，原账号保持使用中。OpenCodex 2.100.27 的原生登录上限为 32 个。
-- 选中账号后，右侧显示脱敏邮箱、套餐、周剩余额度、重置时间和倒计时、可用重置卡和到期时间。有短期或月度窗口时会一并列出。按 **⌘R** 请求刷新。插件仅查询重置卡。
-- 等任务结束，按 **⌘Q** 退出 ChatGPT 桌面端。在 **Manage Codex Accounts** 的「其他账号」中选中目标，按回车切换。检测到客户端进程或检查失败时停止，不会强退。VS Code 也可能运行 Codex 进程。
-- 切换成功并复核账号、路由后，插件会打开 `/Applications/ChatGPT.app`。提示结果未确认时先刷新管理页。若本机没有命令，双击随附的 `.rayext` 安装包。已安装开发版时无需重复导入。
+只在自己有权共用本机资料的账号之间切换。云端权限和连接器授权仍由各账号决定。插件不会强退应用。若提示有进程，检查 VS Code 中的 Codex 和终端会话，关闭后重试。
 
-## 打开列表与刷新
+## 账号与额度
 
-管理面板优先显示本地账号预览，最多保留 24 小时，只含原生账号 ID、名称和上次登录状态。打开后先展示预览，同时向 OpenCodex 核对列表。没有预览时，账号查询返回即可选取，额度和重置卡在后台分批填入。切换前仍会重新检查进程、路由、当前身份和目标账号。
+列表优先显示本地预览，再核对身份和异步刷新额度。按 **⌘R** 手动刷新。额度窗口、套餐和重置卡取决于上游返回的数据。插件只查看重置卡，不兑换。
 
-账号及登录状态未改变时，60 秒内可复用最近一次成功查询的面板数据。额度已到重置时间、重置卡到期或按下 **⌘R** 时会重新查询。更早的历史读数仍标注为本地快照。
+| | 独立模式 | 已配置 OpenCodex |
+| --- | --- | --- |
+| 自动选择 | 没有 OpenCodex 配置，也未指定 ocx 路径 | 存在 `~/.opencodex/config.json` 或手动指定了 ocx |
+| 登录管理 | 桌面端自带的 Codex 和 Raycast 本地加密存储 | 沿用 OpenCodex Native Main Profiles |
+| 当前账号 | 通过 Codex 查询额度、重置时间和可用重置卡 | 查询 OpenCodex 面板 |
+| 其他账号 | 显示上次使用时的快照，首次切换后才有数据 | 优先匹配账号池，缺少匹配时显示快照 |
 
-## 额度的归属
+账号预览最长保留 24 小时。面板读数在身份未变化时可复用 60 秒。到达重置时间后显示待刷新。两个模式独立管理登录，不迁移凭证，不能交替使用两个管理器修改同一个登录文件。
 
-原生登录列表与面板账号池是两组记录。当前登录使用面板的原生主账号记录。插件在 Raycast 本地存储中保存脱敏额度快照、读取时间和不透明的账号标识，不保存登录令牌或重置卡 ID。备用账号优先按已观察到的账号标识匹配面板，缺少实时来源时显示带时间的本地快照。已到重置时间的额度会标记为待刷新。读取时间表示插件取得面板数据的时间，面板本身可能使用缓存。
+## 独立模式的权限与兼容性
 
-若新账号尚无额度记录，可在该账号登录后重新打开管理页刷新。也可核对「OpenCodex 面板 · 未关联」中的脱敏邮箱和套餐，确认身份后用 **⌘K → 关联到原生账号**。在原生账号上用 **⌘K → 解除额度关联** 撤销手动关联。关联只影响本机展示，账号登录后以当前身份为准。面板记录本身不能作为切换目标。
+- 支持默认 `~/.codex` 目录和文件型 ChatGPT 登录。仅支持含有可验证签名的 Codex 可执行文件的桌面端。使用系统钥匙串作为 Codex 凭证存储、API Key 登录、自定义模型服务或强制企业配置时，请保留原有设置，勿为插件绕过组织限制。
+- 登记时读取 `~/.codex/auth.json`。新增账号使用独立的临时目录和官方浏览器登录。切换前将当前登录备份到 [Raycast 的本地加密存储](https://developers.raycast.com/api-reference/storage)，复核身份和进程后原子替换登录文件。**备用登录包含敏感凭证**。不要分享登录文件或把它放入 Git。插件不启动 OpenCodex 服务，不配置代理，不将凭证发送给插件作者。
+- 在 **⌘K → 清除独立模式的全部登记** 中移除插件保存的备用登录和额度快照。该操作保留桌面端当前登录，不撤销服务端会话。清理或卸载插件后可能需要重新登记。桌面端在外部换号后，请登录回已登记账号，或清除登记再重新添加。
+- 使用桌面端随附的 `codex app-server`，通过标准输入输出调用 `account/login/start` 和 `account/rateLimits/read`。若无法打开浏览器或获取额度，请更新桌面端。未提供的额度不会被显示成 100%。
 
-## 配置与排查
+## 已有 OpenCodex 的用户
 
-- 保持 OpenCodex 后台可用并在 Route 中关闭 Codex 集成。扩展检查全局路由配置和默认目录，不更改路由、不启动代理、不直接读写 auth.json。检查范围不包括所有项目级设置、系统代理或网络流量。
-- 使用文件型 Codex 登录存储。OpenCodex 负责凭证管理。若自动发现失败，可在扩展设置中指定 `command -v ocx` 返回的文件。
-- 本地共享目录不会同步账号权益、云端权限或连接器授权。
-- 原生登录经 `ocx account main` 管理。面板信息通过 `ocx account list openai --quota --json` 获取，手动刷新增加 `--refresh`。本地管理接口为 `GET /api/codex-auth/accounts`、`GET /api/codex-auth/active` 和 `GET /api/codex-auth/reset-credits?accountId=…`。原生账号列表来自 `GET /api/native-main-profiles`，切换使用 `POST /api/native-main-profiles/switch`。
+保持 [OpenCodex](https://opencodex.me/zh-cn/reference/cli/providers-accounts/) 后台可用，在 Route 中关闭 Codex 集成。即使选择 Direct，也仍需关闭集成。若存在多个 ocx 安装，可在插件设置中指定可执行文件。配置异常或后台不可用时会提示并停止，不会自动切换到独立模式。
+
+此模式由 OpenCodex 管理登录，插件仅通过 `ocx account main` 操作账号。面板信息通过 `ocx account list openai --quota --json` 获取，手动刷新增加 `--refresh`。本地管理接口包括 `GET /api/codex-auth/accounts`、`GET /api/codex-auth/active`、`GET /api/codex-auth/reset-credits?accountId=…`、`GET /api/native-main-profiles` 和 `POST /api/native-main-profiles/switch`。
+
+核对「OpenCodex 面板 · 未关联」中的脱敏邮箱和套餐后，可通过 **⌘K → 关联到原生账号** 指定额度归属。用「解除额度关联」可撤销。关联仅影响展示，账号池中的记录不能直接作为切换目标。
+
+## Quick start
+
+On macOS, sign in to the Codex desktop app with ChatGPT. Install Raycast and unzip [Codex-Profiles.zip](https://github.com/Rachel-hw/codex-account-switcher/releases/latest/download/Codex-Profiles.zip). In Raycast, run **Import Extension** and select the extracted **Codex Profiles** folder containing `package.json` and `manage-accounts.js`. Run **Manage Codex Accounts**, press Return to name your current login, then press **⌘N** to add another account in the browser. Quit the desktop app with **⌘Q** before switching. The interface is in Chinese.
+
+Standalone mode requires file-based login and uses the bundled Codex executable. It replaces the active login file on switch and keeps backup credentials in Raycast's local encrypted storage. Only switch between accounts allowed to share local data. Existing OpenCodex setups use their original account manager with Codex routing disabled.
 
 ## 开发
 
@@ -47,7 +61,7 @@ npm test
 npm run dev
 ```
 
-运行 `npm run bundle` 会在 `dist/` 中生成安装包和 SHA-256 校验文件。打包脚本移除含本地路径的调试映射文件，并检查压缩包、命令入口、图标和版本。
+运行 `npm run bundle` 会在 `dist/` 中生成可供 Raycast 导入的 `Codex-Profiles.zip`、兼容旧下载链接的 `.rayext` 和各自的 SHA-256 校验文件。打包脚本移除含本地路径的调试映射文件，并检查压缩包、命令入口、图标和版本。
 
 ## 发布
 

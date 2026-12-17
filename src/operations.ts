@@ -10,7 +10,7 @@ export type Host = {
   processes(): Promise<string[]>;
   guard(): Promise<void>;
   list(): Promise<Snapshot>;
-  switchTo(id: string): Promise<void>;
+  switchTo(id: string, expected?: string | null): Promise<void>;
   enroll(current: boolean, label: string): Promise<void>;
   launch(): Promise<void>;
 };
@@ -66,7 +66,7 @@ export async function switchAccount(
   // --yes 是已退出的确认。列表查询期间用户可能重新启动客户端。
   await host.guard();
   await ensureClosed(host);
-  await host.switchTo(next.id);
+  await host.switchTo(next.id, activeProfileId);
   try {
     const after = await host.list();
     if (after.activeProfileId !== next.id) throw new Error();
@@ -79,7 +79,7 @@ export async function switchAccount(
   try {
     await host.launch();
   } catch {
-    return "已切换到 " + next.label + "，请手动打开 ChatGPT";
+    return "已切换到 " + next.label + "，请手动打开 Codex 桌面端";
   }
   return "已切换到 " + next.label;
 }
@@ -112,7 +112,7 @@ export async function setup(host: Host, expected: Snapshot, input: string) {
   if (!sameProfiles(before, expected)) throw new Notice("账号列表已变化，请刷新后重试");
   const label = accountName(input, before.profiles);
   const count = before.profiles.length;
-  if (count >= MAX_PROFILES) throw new Notice("OpenCodex 已达到原生账号上限");
+  if (count >= MAX_PROFILES) throw new Notice("已达到账号上限");
   await host.enroll(count === 0, label);
   const after = await host.list();
   if (

@@ -50,12 +50,14 @@ function Window({ label, usage }: { label: string; usage: WindowUsage }) {
 }
 
 export function QuotaDetail({
+  local,
   view,
   loading,
   checking,
   apps,
   warning,
 }: {
+  local?: boolean;
   view?: Display;
   loading: boolean;
   checking?: boolean;
@@ -106,14 +108,20 @@ export function QuotaDetail({
           ) : (
             <>
               <Meta.Label title="额度" text={loading ? "查询中…" : "尚无记录"} />
-              <Meta.Label title="获取方式" text="登录此账号后刷新，或关联面板数据" />
+              <Meta.Label
+                title="获取方式"
+                text={local ? "切换到此账号后刷新" : "登录此账号后刷新，或关联面板数据"}
+              />
             </>
           )}
           {warning ? <Meta.Label title="提示" text={warning} /> : null}
           {view?.source !== "pool" ? (
             <>
               <Meta.Separator />
-              <Meta.Label title="Codex 路由" text={checking ? "核对中…" : "OpenCodex 集成已关闭"} />
+              <Meta.Label
+                title="Codex 路由"
+                text={checking ? "核对中…" : local ? "独立模式 · 无 OpenCodex" : "OpenCodex 集成已关闭"}
+              />
               {apps.map((app) => (
                 <Meta.Label key={app} title="切换前请退出" text={{ value: app, color: Color.Orange }} />
               ))}

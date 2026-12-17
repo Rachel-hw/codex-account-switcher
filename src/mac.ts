@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { homedir } from "node:os";
-import { access, mkdir, readFile, readdir, unlink } from "node:fs/promises";
+import { access, lstat, mkdir, readFile, readdir, unlink } from "node:fs/promises";
 import { constants } from "node:fs";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { parse } from "smol-toml";
@@ -9,7 +9,7 @@ import { Host, Notice, validateList } from "./operations";
 
 const run = promisify(execFile);
 const home = homedir();
-const codex = join(home, ".codex");
+export const codex = join(home, ".codex");
 const ocxHome = join(home, ".opencodex");
 
 export function processNames(output: string) {
@@ -33,7 +33,7 @@ export function processNames(output: string) {
   }
   return [...found];
 }
-async function processes() {
+export async function processes() {
   try {
     const { stdout } = await run("/bin/ps", ["-axww", "-o", "pid=,comm="], {
       timeout: 5000,
@@ -49,9 +49,12 @@ export function checkRoute(ocxConfig: string, codexConfig: string) {
   // Direct 仍是代理内的账号选择模式。必须关闭整个 Codex 集成。
   if (JSON.parse(ocxConfig)?.clientIntegrations?.codex !== false)
     throw new Notice("请先在 OpenCodex 的 Route 中关闭 Codex 集成");
+  checkCodexConfig(codexConfig);
+}
+function checkCodexConfig(codexConfig: string) {
   const config = parse(codexConfig);
   if ((config.cli_auth_credentials_store ?? "file") !== "file")
-    throw new Notice("OpenCodex 原生账号切换仅支持 file 凭证存储");
+    throw new Notice("账号切换仅支持 file 凭证存储");
   const profiles = config.profiles as Record<string, Record<string, unknown>> | undefined;
   const profile = typeof config.profile === "string" ? profiles?.[config.profile] : undefined;
   for (const layer of [config, profile]) {
@@ -65,19 +68,35 @@ export function checkRoute(ocxConfig: string, codexConfig: string) {
       throw new Notice("Codex 存在自定义服务地址或模型提供方，已停止");
   }
 }
-async function guard() {
+export async function mode(preferred?: string) {
+  if (preferred) return "ocx";
+  try {
+    await lstat(join(ocxHome, "config.json"));
+    return "ocx";
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return "local";
+    throw new Notice("无法核对 OpenCodex 配置，已停止");
+  }
+}
+
+export async function guard(local = false) {
   try {
     if (
       process.env.OPENAI_BASE_URL ||
+      process.env.CHATGPT_BASE_URL ||
       process.env.CODEX_CLI_PATH?.includes("opencodex") ||
       (process.env.CODEX_HOME && process.env.CODEX_HOME !== codex) ||
       (process.env.OPENCODEX_HOME && process.env.OPENCODEX_HOME !== ocxHome)
     )
       throw new Notice("检测到非默认的 Codex 环境，请检查目录和路由");
-    checkRoute(
-      await readFile(join(ocxHome, "config.json"), "utf8"),
-      await readFile(join(codex, "config.toml"), "utf8"),
-    );
+    const config = await readFile(join(codex, "config.toml"), "utf8").catch((e) => {
+      if (e.code === "ENOENT") return "";
+      throw e;
+    });
+    if (local) {
+      if ((await mode()) !== "local") throw new Notice("检测到 OpenCodex 配置变化，请重新打开插件");
+      checkCodexConfig(config);
+    } else checkRoute(await readFile(join(ocxHome, "config.json"), "utf8"), config);
   } catch (e) {
     if (e instanceof Notice) throw e;
     throw new Notice("无法核对本地路由配置，已停止");
@@ -92,6 +111,40 @@ async function executable(file: string) {
     return false;
   }
 }
+const appDirs = ["/Applications", join(home, "Applications")];
+export async function desktop() {
+  for (const dir of appDirs) {
+    for (const app of ["Codex.app", "ChatGPT.app"]) {
+      const bundle = join(dir, app);
+      for (const file of ["codex-cli/CodexCLI.app/Contents/MacOS/codex", "codex", "codex-cli/bin/codex"]) {
+        const binary = join(bundle, "Contents/Resources", file);
+        if (await executable(binary)) return { bundle, binary };
+      }
+    }
+  }
+  throw new Notice("请安装或更新 Codex 桌面端，移至「应用程序」并登录");
+}
+export async function signedBinary() {
+  const { binary } = await desktop();
+  try {
+    await run(
+      "/usr/bin/codesign",
+      ["-v", '-R=anchor apple generic and certificate leaf[subject.OU] = "2DC432GLL2"', binary],
+      { timeout: 10000 },
+    );
+  } catch {
+    throw new Notice("无法验证官方 Codex 签名，请更新桌面端");
+  }
+  return binary;
+}
+
+export async function launch() {
+  const bundle = await desktop().then(
+    (d) => d.bundle,
+    () => "/Applications/ChatGPT.app",
+  );
+  await run("/usr/bin/open", [bundle], { timeout: 8000 });
+}
 async function locate(preferred?: string) {
   if (preferred) {
     if (isAbsolute(preferred) && basename(preferred) === "ocx" && (await executable(preferred)))
@@ -102,6 +155,7 @@ async function locate(preferred?: string) {
   const nvm = join(home, ".nvm/versions/node");
   const dirs = (await readdir(nvm).catch(() => [] as string[])).filter((d) => /^v\d+\.\d+\.\d+$/.test(d));
   const candidates = [
+    ...appDirs.map((dir) => join(dir, "OpenCodex.app/Contents/MacOS/ocx")),
     "/opt/homebrew/bin/ocx",
     "/usr/local/bin/ocx",
     join(home, ".local/bin/ocx"),
@@ -177,9 +231,7 @@ export function createHost(preferred?: string): Host {
       if (current) await call("register", label, "--json");
       else await call("add", label);
     },
-    async launch() {
-      await run("/usr/bin/open", ["/Applications/ChatGPT.app"], { timeout: 8000 });
-    },
+    launch,
   };
 }
 

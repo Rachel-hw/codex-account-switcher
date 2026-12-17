@@ -38,6 +38,8 @@ jobs:
         with:
           name: raycast-extension
           path: |
+            dist/Codex-Profiles.zip
+            dist/Codex-Profiles.zip.sha256
             dist/codex-account-switcher.rayext
             dist/codex-account-switcher.rayext.sha256
           if-no-files-found: error
@@ -58,10 +60,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum --check codex-account-switcher.rayext.sha256
+          sha256sum --check Codex-Profiles.zip.sha256 codex-account-switcher.rayext.sha256
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "Codex Account Switcher $GITHUB_REF_NAME" \
-            --notes '下载下方的 `codex-account-switcher.rayext`，双击导入 Raycast，搜索 **Manage Codex Accounts**。需要 macOS 和 OpenCodex，使用时保持 Codex 路由集成关闭。' \
+            --title "Codex Profiles $GITHUB_REF_NAME" \
+            --notes '下载并解压 **Codex-Profiles.zip**，在 Raycast 运行 **Import Extension**，选择解压出的 **Codex Profiles** 文件夹。登录 Codex 桌面端后，搜索 **Manage Codex Accounts** 开始使用。新用户无需安装 OpenCodex。已有 OpenCodex 配置的用户请保持 Codex 路由集成关闭。' \
             --generate-notes \
-            codex-account-switcher.rayext codex-account-switcher.rayext.sha256
+            Codex-Profiles.zip Codex-Profiles.zip.sha256 codex-account-switcher.rayext codex-account-switcher.rayext.sha256
