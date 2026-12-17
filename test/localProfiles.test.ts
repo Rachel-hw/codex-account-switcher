@@ -142,12 +142,12 @@ test("usage is scoped to the current workspace and only retains masked details",
       credits: [{ status: "available", expiresAt: 2000000000, id: "not-stored" }],
     },
   };
-  const [row] = localReading(usage, { accountId: "a", email: "user@example.invalid" });
-  assert.equal(row.data.week.used, 30);
-  assert.equal(row.data.week.reset, 1900000000000);
-  assert.equal(row.data.short.duration, 18000);
-  assert.equal(row.data.email, "u***@example.invalid");
-  assert.deepEqual(row.data.cards, { count: 1, expires: [2000000000000] });
+  const row = localReading(usage, { accountId: "a", email: "user@example.invalid" });
+  assert.equal(row.week.used, 30);
+  assert.equal(row.week.reset, 1900000000000);
+  assert.equal(row.short.duration, 18000);
+  assert.equal(row.email, "u***@example.invalid");
+  assert.deepEqual(row.cards, { count: 1, expires: [2000000000000] });
   assert(!JSON.stringify(row).includes("not-stored"));
   assert.throws(() => localReading(usage, { accountId: "b" }));
 });

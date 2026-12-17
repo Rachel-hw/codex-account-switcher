@@ -1,35 +1,15 @@
-import {
-  Cache,
-  environment,
-  getPreferenceValues,
-  LocalStorage,
-  open,
-  showHUD,
-  showToast,
-  Toast,
-} from "@raycast/api";
+import { Cache, environment, LocalStorage, open, showHUD, showToast, Toast } from "@raycast/api";
 import { useEffect, useRef, useState } from "react";
-import {
-  codex,
-  desktop,
-  guard,
-  launch,
-  mode,
-  processes,
-  signedBinary,
-  createHost,
-  exclusive,
-  quotaClient,
-} from "./mac";
+import { codex, desktop, guard, launch, processes, signedBinary, exclusive } from "./mac";
 import { message, Notice, sameProfiles, setup, Snapshot, switchAccount } from "./operations";
-import { dashboard, Dashboard, History, PanelRow } from "./quota";
+import { dashboard, Dashboard, History, Reading } from "./quota";
 
 import { previewStore } from "./preview";
 import { localProfiles, ensureLocalDirectory, profilesKey } from "./localProfiles";
 import { requestCodex, localReading } from "./codexClient";
-import { refreshPanel } from "./refreshPanel";
 
-const preview = previewStore(new Cache({ namespace: "account-list" }));
+const accountCache = new Cache({ namespace: "account-list" });
+const preview = previewStore(accountCache);
 const cacheKey = "quota-history-v1";
 async function history(): Promise<History> {
   try {
@@ -41,16 +21,13 @@ async function history(): Promise<History> {
 const save = (data: History) => LocalStorage.setItem(cacheKey, JSON.stringify(data));
 
 export function useAccounts() {
-  const preferred = getPreferenceValues<{ ocxPath?: string }>().ocxPath;
-  const [local, setLocal] = useState<boolean>();
-  const ocx = createHost(preferred);
-  const native = localProfiles({
+  const host = localProfiles({
     dir: codex,
     storage: LocalStorage,
     launch,
     processes,
     async guard() {
-      await guard(true);
+      await guard();
       await desktop();
       await ensureLocalDirectory(codex);
     },
@@ -58,8 +35,7 @@ export function useAccounts() {
       await requestCodex(await signedBinary(), dir, { kind: "login", open });
     },
   });
-  const host = local ? native : ocx;
-  const usage = useRef<{ cancel: AbortController; done: Promise<PanelRow[]> } | undefined>(undefined);
+  const usage = useRef<{ cancel: AbortController; done: Promise<Reading> } | undefined>(undefined);
   async function stopUsage() {
     const current = usage.current;
     current?.cancel.abort();
@@ -70,11 +46,11 @@ export function useAccounts() {
     const done = (async () => {
       const binary = await signedBinary();
       if (cancel.signal.aborted) throw Error();
-      await native.guard();
-      const owner = await native.readIdentity();
+      await host.guard();
+      const owner = await host.readIdentity();
       if (owner.id !== state.activeProfileId) throw Error();
       const result = await requestCodex(binary, codex, { kind: "usage", signal: cancel.signal });
-      if (!sameProfiles(state, await native.list())) throw Error();
+      if (!sameProfiles(state, await host.list())) throw new Notice("账号已变化，请按 ⌘R 刷新");
       return localReading(result, owner);
     })();
     usage.current = { cancel, done };
@@ -84,7 +60,6 @@ export function useAccounts() {
       if (usage.current?.done === done) usage.current = undefined;
     }
   }
-  const client = quotaClient(preferred);
   const [snapshot, setSnapshot] = useState<Snapshot | undefined>(preview.accounts);
   const [checking, setChecking] = useState(true);
   const [board, setBoard] = useState<Dashboard>();
@@ -104,10 +79,6 @@ export function useAccounts() {
     setWarning("");
     try {
       await stopUsage();
-      const isLocal = (await mode(preferred)) === "local";
-      if (stale()) return;
-      setLocal(isLocal);
-      const host = isLocal ? native : ocx;
       await host.guard();
       if (stale()) return;
       const savedPromise = history();
@@ -128,25 +99,23 @@ export function useAccounts() {
       setBoard((old) => (snapshot && sameProfiles(snapshot, state) ? old : undefined));
       const saved = await savedPromise;
       if (stale()) return;
+      if (!state.profiles.length && Object.keys(saved).length) {
+        await LocalStorage.removeItem(cacheKey).catch(() => {});
+        if (stale()) return;
+      }
       const recent = force ? undefined : preview.recent(state);
-      setBoard(dashboard(state, recent ?? [], saved));
+      setBoard(dashboard(state, recent, saved));
       if (recent || !state.profiles.length) return;
       try {
-        const rows = isLocal
-          ? await loadUsage(state)
-          : await refreshPanel(state, client, host.list, force, stale, (partial) => {
-              if (!partial.some((r) => r.slot === "__main__")) setWarning("未取得当前登录的额度");
-              setBoard(dashboard(state, partial, saved));
-            });
-        if (!rows || stale()) return;
-        const full = dashboard(state, rows, saved);
+        const reading = await loadUsage(state);
+        if (stale()) return;
+        const full = dashboard(state, reading, saved);
         setBoard(full);
-        preview.rememberPanel(state, rows);
+        preview.rememberPanel(state, reading);
         await save(full.history).catch(() => {
           if (!stale()) setWarning("本地快照保存失败");
         });
       } catch (e) {
-        if (!isLocal && e instanceof Notice) throw e;
         if (!stale()) setWarning(e instanceof Notice ? message(e) : "额度暂不可用，可按 ⌘R 重试");
       }
     } catch (e) {
@@ -163,6 +132,13 @@ export function useAccounts() {
     }
   }
   useEffect(() => {
+    // 旧缓存可能含有已不再管理的账号名称和面板快照。
+    try {
+      accountCache.remove("accounts-v1");
+      accountCache.remove("recent-panel-v1");
+    } catch {
+      // 清理失败不影响新列表，预览只读取新版键。
+    }
     void refresh();
     return () => {
       generation.current++;
@@ -171,7 +147,7 @@ export function useAccounts() {
   }, []);
 
   async function select(id: string) {
-    if (busy || !snapshot || local === undefined) return;
+    if (busy || !snapshot || checking) return;
     setBusy(true);
     generation.current++;
     const toast = await showToast({ style: Toast.Style.Animated, title: "正在检查切换条件" });
@@ -191,7 +167,7 @@ export function useAccounts() {
     }
   }
   async function enroll(label: string) {
-    if (!snapshot || local === undefined) throw new Notice("请先刷新账号列表");
+    if (!snapshot || checking) throw new Notice("请先刷新账号列表");
     generation.current++;
     setBusy(true);
     try {
@@ -204,21 +180,19 @@ export function useAccounts() {
     }
   }
   async function clearLocal() {
-    if (!local || busy) return;
+    if (busy || checking) return;
     generation.current++;
     setBusy(true);
     try {
       await stopUsage();
       await exclusive(environment.supportPath, async () => {
         await LocalStorage.removeItem(profilesKey);
-        const saved = await history();
-        for (const key of Object.keys(saved)) if (key.startsWith("local-")) delete saved[key];
-        await save(saved);
+        await LocalStorage.removeItem(cacheKey);
         const empty = { activeProfileId: null, profiles: [] };
         preview.remember(empty);
-        preview.rememberPanel(empty, []);
+        preview.rememberPanel(empty);
       });
-      await showToast({ style: Toast.Style.Success, title: "已清除独立模式登记，桌面端登录保持不变" });
+      await showToast({ style: Toast.Style.Success, title: "已清除账号登记，桌面端登录保持不变" });
     } catch {
       await showToast({ style: Toast.Style.Failure, title: "清除未完成，请检查本机记录" });
     } finally {
@@ -226,34 +200,7 @@ export function useAccounts() {
       void refresh();
     }
   }
-  async function link(id: string, row?: PanelRow) {
-    if (!snapshot || !board || busy) return;
-    generation.current++;
-    setBusy(true);
-    try {
-      await exclusive(environment.supportPath, async () => {
-        if (!sameProfiles(snapshot, await host.list())) throw new Notice("账号已变化，请重新选择");
-        const next = { ...board.history };
-        if (row) {
-          if (!row.data.key || snapshot.activeProfileId === id || next[id])
-            throw new Notice("请检查待关联的账号");
-          next[id] = { manual: true, data: row.data };
-        } else if (next[id]?.manual) delete next[id];
-        await save(next);
-      });
-      await showToast({
-        style: Toast.Style.Success,
-        title: row ? "额度已关联，仅影响本地展示" : "已解除关联",
-      });
-    } catch (e) {
-      await showToast({ style: Toast.Style.Failure, title: message(e) });
-    } finally {
-      setBusy(false);
-      void refresh();
-    }
-  }
   return {
-    local,
     snapshot,
     board,
     apps,
@@ -266,6 +213,5 @@ export function useAccounts() {
     select,
     enroll,
     clearLocal,
-    link,
   };
 }

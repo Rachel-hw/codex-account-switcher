@@ -1,5 +1,3 @@
-// OpenCodex Native Profiles v1 的存储上限。
-export const MAX_PROFILES = 32;
 export class Notice extends Error {}
 export function message(error: unknown): string {
   return error instanceof Notice ? error.message : "操作未完成，请在 Manage Codex Accounts 检查状态";
@@ -14,13 +12,6 @@ export type Host = {
   enroll(current: boolean, label: string): Promise<void>;
   launch(): Promise<void>;
 };
-
-export function validateList(data: unknown, expected: string): Snapshot {
-  const value = data as Snapshot & { effectiveCodexHome: string };
-  if (value?.effectiveCodexHome !== expected)
-    throw new Notice("OpenCodex 使用的目录与 ~/.codex 不一致，已停止");
-  return validateSnapshot(value);
-}
 
 export function validateSnapshot(value: Snapshot): Snapshot {
   const profiles = value.profiles;
@@ -37,10 +28,10 @@ export function validateSnapshot(value: Snapshot): Snapshot {
     ) ||
     new Set(profiles.map((p) => p.id)).size !== profiles.length
   )
-    throw new Notice("账号列表格式异常，请检查 OpenCodex 版本");
+    throw new Notice("账号列表格式异常，请检查本地登记");
   const active = profiles.filter((p) => p.state === "active");
   if (active.length !== (profiles.length ? 1 : 0) || (active[0]?.id ?? null) !== value.activeProfileId)
-    throw new Notice("当前账号状态不明确，请先检查 OpenCodex");
+    throw new Notice("当前账号状态不明确，请核对桌面端登录");
   return { activeProfileId: value.activeProfileId, profiles };
 }
 
@@ -55,7 +46,7 @@ export async function switchAccount(
   expectedActive: string | null,
   onVerified?: (snapshot: Snapshot) => void,
 ): Promise<string> {
-  // 优先提示用户退出应用，进程存在时不向 OpenCodex 发起任何命令。
+  // 先检查进程，客户端未退出时不读取或替换登录文件。
   await ensureClosed(host);
   await host.guard();
   const { profiles, activeProfileId } = await host.list();
@@ -63,7 +54,7 @@ export async function switchAccount(
   const next = profiles.find((p) => p.id === target);
   if (!next) throw new Notice("目标账号已变化，请刷新后重试");
   if (next.state === "active") throw new Notice("该账号已经在使用中");
-  // --yes 是已退出的确认。列表查询期间用户可能重新启动客户端。
+  // 列表查询期间用户可能重新启动客户端。
   await host.guard();
   await ensureClosed(host);
   await host.switchTo(next.id, activeProfileId);
@@ -112,7 +103,6 @@ export async function setup(host: Host, expected: Snapshot, input: string) {
   if (!sameProfiles(before, expected)) throw new Notice("账号列表已变化，请刷新后重试");
   const label = accountName(input, before.profiles);
   const count = before.profiles.length;
-  if (count >= MAX_PROFILES) throw new Notice("已达到账号上限");
   await host.enroll(count === 0, label);
   const after = await host.list();
   if (

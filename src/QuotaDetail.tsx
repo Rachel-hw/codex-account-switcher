@@ -1,19 +1,12 @@
 import { Color, Icon, List } from "@raycast/api";
 import { countdown, dateTime, Display, remaining, WindowUsage } from "./quota";
 const Meta = List.Item.Detail.Metadata;
-const sources = {
-  current: "当前登录",
-  matched: "账号池匹配",
-  manual: "手动关联",
-  cached: "本地快照",
-  pool: "账号池 · 未关联",
-};
 const tone = (value: number) => (value <= 10 ? Color.Red : value <= 25 ? Color.Orange : Color.Green);
 
 export function weeklyTag(view?: Display) {
   if (!view) return;
   const value = remaining(view.data.week);
-  const prefix = view.source === "cached" ? "快照 · " : view.manual ? "关联 · " : "";
+  const prefix = view.source === "cached" ? "快照 · " : "";
   if (value !== undefined)
     return {
       value: prefix + "周余 " + value + "%",
@@ -50,14 +43,12 @@ function Window({ label, usage }: { label: string; usage: WindowUsage }) {
 }
 
 export function QuotaDetail({
-  local,
   view,
   loading,
   checking,
   apps,
   warning,
 }: {
-  local?: boolean;
   view?: Display;
   loading: boolean;
   checking?: boolean;
@@ -93,40 +84,21 @@ export function QuotaDetail({
                   <Meta.Label key={i} title={i === 0 ? "最近到期" : "到期时间"} text={dateTime(ms)} />
                 ))}
               <Meta.Separator />
-              <Meta.Label
-                title="数据来源"
-                text={sources[view.source] + (view.source === "cached" && view.manual ? " · 手动关联" : "")}
-              />
+              <Meta.Label title="数据来源" text={view.source === "cached" ? "本地快照" : "当前登录"} />
               <Meta.Label title="读取时间" text={dateTime(d.readAt)} />
-              {d.warning ? (
-                <Meta.Label title="注意" text={{ value: d.warning, color: Color.Orange }} />
-              ) : null}
-              {view.source === "pool" ? (
-                <Meta.Label title="仅供查看" text="可在 ⌘K 中关联到原生账号" />
-              ) : null}
             </>
           ) : (
             <>
               <Meta.Label title="额度" text={loading ? "查询中…" : "尚无记录"} />
-              <Meta.Label
-                title="获取方式"
-                text={local ? "切换到此账号后刷新" : "登录此账号后刷新，或关联面板数据"}
-              />
+              <Meta.Label title="获取方式" text="切换到此账号后刷新" />
             </>
           )}
           {warning ? <Meta.Label title="提示" text={warning} /> : null}
-          {view?.source !== "pool" ? (
-            <>
-              <Meta.Separator />
-              <Meta.Label
-                title="Codex 路由"
-                text={checking ? "核对中…" : local ? "独立模式 · 无 OpenCodex" : "OpenCodex 集成已关闭"}
-              />
-              {apps.map((app) => (
-                <Meta.Label key={app} title="切换前请退出" text={{ value: app, color: Color.Orange }} />
-              ))}
-            </>
-          ) : null}
+          <Meta.Separator />
+          <Meta.Label title="登录管理" text={checking ? "核对中…" : "Codex 桌面端"} />
+          {apps.map((app) => (
+            <Meta.Label key={app} title="切换前请退出" text={{ value: app, color: Color.Orange }} />
+          ))}
         </Meta>
       }
     />

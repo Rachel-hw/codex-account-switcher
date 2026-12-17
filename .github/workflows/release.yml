@@ -64,6 +64,6 @@ jobs:
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "Codex Profiles $GITHUB_REF_NAME" \
-            --notes '下载并解压 **Codex-Profiles.zip**，在 Raycast 运行 **Import Extension**，选择解压出的 **Codex Profiles** 文件夹。登录 Codex 桌面端后，搜索 **Manage Codex Accounts** 开始使用。新用户无需安装 OpenCodex。已有 OpenCodex 配置的用户请保持 Codex 路由集成关闭。' \
+            --notes '下载并解压 **Codex-Profiles.zip**，在 Raycast 运行 **Import Extension**，选择解压出的 **Codex Profiles** 文件夹。登录 Codex 桌面端后，搜索 **Manage Codex Accounts** 开始使用。无需另装账号管理工具。其他工具保存的备用登录需重新添加。' \
             --generate-notes \
             Codex-Profiles.zip Codex-Profiles.zip.sha256 codex-account-switcher.rayext codex-account-switcher.rayext.sha256

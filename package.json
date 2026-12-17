@@ -1,6 +1,6 @@
 {
   "name": "codex-account-switcher",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "title": "Codex Profiles",
   "description": "在同一套 Codex 本地环境中切换多个原生登录账号并查看额度。",
@@ -27,19 +27,9 @@
         "Codex Profiles",
         "profiles",
         "switch",
-        "codex",
-        "ocx"
+        "codex"
       ],
       "mode": "view"
-    }
-  ],
-  "preferences": [
-    {
-      "name": "ocxPath",
-      "type": "file",
-      "title": "OpenCodex CLI",
-      "description": "默认自动查找 ocx。存在多个安装版本时可指定可执行文件。",
-      "required": false
     }
   ],
   "scripts": {

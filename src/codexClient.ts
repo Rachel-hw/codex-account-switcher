@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { Notice } from "./operations";
-import { panelRows, parseTickets } from "./quota";
+import { num, timestamp, masked, Reading } from "./quota";
 
 type Request =
   { kind: "login"; open: (url: string) => Promise<unknown> } | { kind: "usage"; signal: AbortSignal };
@@ -86,33 +86,37 @@ type Window = { usedPercent: number; windowDurationMins?: number; resetsAt?: num
 export function localReading(result: Usage, owner: { accountId: string; email?: string; plan?: string }) {
   if (!result?.rateLimits || (result.accountId && result.accountId !== owner.accountId)) throw Error();
   const { primary, secondary, planType } = result.rateLimits;
-  const quota: Record<string, number | undefined> = {};
-  for (const w of [primary, secondary]) {
-    if (!w?.windowDurationMins) continue;
-    const duration = w.windowDurationMins;
+  const data: Reading = {
+    email: masked(owner.email),
+    plan: typeof planType === "string" ? planType : owner.plan,
+    week: {},
+    short: {},
+    month: {},
+    readAt: Date.now(),
+  };
+  for (const window of [primary, secondary]) {
+    const duration = num(window?.windowDurationMins);
+    if (!duration || !window) continue;
     const key =
-      duration === 10080 ? "weekly" : duration >= 40320 ? "monthly" : duration < 1440 ? "short" : undefined;
-    if (!key) continue;
-    quota[key + "Percent"] = w.usedPercent;
-    quota[key + "ResetAt"] = w.resetsAt;
-    if (key === "short") quota.shortWindowSeconds = duration * 60;
+      duration === 10080 ? "week" : duration >= 40320 ? "month" : duration < 1440 ? "short" : undefined;
+    if (key)
+      data[key] = {
+        used: num(window.usedPercent),
+        reset: timestamp(window.resetsAt),
+        duration: duration * 60,
+      };
   }
-  const [row] = panelRows({
-    accounts: [
-      {
-        id: "__main__",
-        provider: "openai",
-        slotKind: "native-main",
-        email: owner.email,
-        plan: planType ?? owner.plan,
-        quota,
-      },
-    ],
-  });
   const cards = result.rateLimitResetCredits;
-  row.data.cards = parseTickets({
-    available_count: cards?.availableCount,
-    credits: cards?.credits?.map((c) => ({ status: c.status, expires_at: c.expiresAt })),
-  });
-  return [row];
+  const count = num(cards?.availableCount);
+  if (count !== undefined && Number.isInteger(count)) {
+    const expires: number[] = [];
+    if (count && Array.isArray(cards?.credits)) {
+      for (const card of cards.credits) {
+        const ms = timestamp(card?.expiresAt);
+        if (card?.status === "available" && ms) expires.push(ms);
+      }
+    }
+    data.cards = { count, expires: expires.sort((a, b) => a - b) };
+  }
+  return data;
 }

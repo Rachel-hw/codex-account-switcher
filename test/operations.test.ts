@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Host, setup, Snapshot, switchAccount, accountName, validateList } from "../src/operations";
-import { checkRoute, exclusive, processNames } from "../src/mac";
+import { Host, setup, Snapshot, switchAccount, accountName, validateSnapshot } from "../src/operations";
+import { checkCodexConfig, exclusive, processNames } from "../src/mac";
 
 function fixture(n = 2) {
   const calls: string[] = [];
@@ -104,24 +104,22 @@ test("register and add multiple profiles without switching", async () => {
   assert.equal(accountName("  个人 1 ", list().profiles), "个人 1");
 });
 test("route, provider, credential store and malformed config checks fail closed", () => {
-  const off = '{"clientIntegrations":{"codex":false}}';
-  checkRoute(off, "[features]\nmemories=true");
-  for (const config of ["{}", '{"clientIntegrations":{"codex":true}}'])
-    assert.throws(() => checkRoute(config, ""));
+  checkCodexConfig("");
+  checkCodexConfig("[features]\nmemories=true");
   for (const toml of [
     'openai_base_url="http://127.0.0.1:10100"',
-    'model_provider="opencodex"',
-    'profile="x"\n[profiles.x]\nmodel_provider="ocx"',
+    'model_provider="custom"',
+    'profile="x"\n[profiles.x]\nmodel_provider="custom"',
     'cli_auth_credentials_store="keyring"',
+    'profile="x"\n[profiles.x]\ncli_auth_credentials_store="keyring"',
     "not-valid-toml",
   ])
-    assert.throws(() => checkRoute(off, toml));
+    assert.throws(() => checkCodexConfig(toml));
 });
-test("wrong directory and ambiguous identities fail closed", () => {
-  const raw = { effectiveCodexHome: "/home", ...fixture().list() };
-  assert.throws(() => validateList(raw, "/elsewhere"));
-  assert.throws(() => validateList({ ...raw, activeProfileId: "b" }, "/home"));
-  assert.throws(() => validateList({ ...raw, profiles: [raw.profiles[0], raw.profiles[0]] }, "/home"));
+test("ambiguous identities fail closed", () => {
+  const raw = fixture().list();
+  assert.throws(() => validateSnapshot({ ...raw, activeProfileId: "b" }));
+  assert.throws(() => validateSnapshot({ ...raw, profiles: [raw.profiles[0], raw.profiles[0]] }));
 });
 test("no launch or retry on failure or verification mismatch", async () => {
   for (const reject of [true, false]) {
