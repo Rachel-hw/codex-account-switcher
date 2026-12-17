@@ -1,0 +1,54 @@
+src/manage-accounts.tsx
+  s_9965eb8145828c::t_c75dec9b852bfd 14,18,69-71,97,99,104,122-123,125,131,145,161,192-208
+src/mac.ts
+  s_9965eb8145828c::t_da9495be965613 4,6,8,47,64,69,76
+  s_9965eb8145828c::t_c75dec9b852bfd 52-53,119
+src/preview.ts
+  s_9965eb8145828c::t_da9495be965613 2,8-9,12,39,48,53,55
+  s_9965eb8145828c::t_c75dec9b852bfd 43-47
+src/QuotaDetail.tsx
+  s_9965eb8145828c::t_c75dec9b852bfd 9,87,93,97-101
+src/useAccounts.ts
+  s_9965eb8145828c::t_c75dec9b852bfd 1,3,5,11-12,24,30,38,49-50,53,102-105,107,110-112,114,135-141,150,170,183,190,193,195
+src/quota.ts
+  s_9965eb8145828c::t_da9495be965613 14,26,30,33,39
+  s_9965eb8145828c::t_c75dec9b852bfd 15-25,27,29
+test/refresh.test.ts
+  s_9965eb8145828c::t_0a272d7861eb1a 5,17-24,37-45,51-52,54-56
+src/codexClient.ts
+  s_9965eb8145828c::t_c75dec9b852bfd 89-95,97-99,101-107,110-116,119
+  s_9965eb8145828c::t_da9495be965613 4,96,117-118,120-121
+package.json
+  s_9965eb8145828c::t_da9495be965613 30
+  s_9965eb8145828c::t_3c001b891c61e8 3
+test/localProfiles.test.ts
+  s_9965eb8145828c::t_0a272d7861eb1a 145-150
+test/operations.test.ts
+  s_9965eb8145828c::t_0a272d7861eb1a 6-7,107-108,111-112,114,117,119-122
+src/operations.ts
+  s_9965eb8145828c::t_da9495be965613 31,34,49,57
+test/quota.test.ts
+  s_9965eb8145828c::t_0a272d7861eb1a 3-4,15-23,28,30-41,43-46,48-61,63,65-72,74-80,82,84-85
+.github/workflows/release.yml
+  s_9965eb8145828c::t_01c4950b536ea8 67
+README.md
+  s_9965eb8145828c::t_13ee203a6383b3 3,7,23,25-27,32-33,40
+package-lock.json
+  s_9965eb8145828c::t_dc4301924786d0 3,9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.24",
+  "base_commit_sha": "0b2d022d82d56ba39340e3298009050373363078",
+  "prompts": {},
+  "sessions": {
+    "s_9965eb8145828c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28352-b339-71e2-b8fe-b1dae520bceb",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Rachel-hw <115200160+Rachel-hw@users.noreply.github.com>"
+    }
+  }
+}
