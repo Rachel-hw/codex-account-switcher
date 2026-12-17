@@ -13,6 +13,8 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { accountName, message, Profile } from "./operations";
 import { QuotaDetail, weeklyTag } from "./QuotaDetail";
+import { WeeklyItem } from "./WeeklyItem";
+import { ActivityDetail } from "./ActivityDetail";
 import { useAccounts } from "./useAccounts";
 
 function AddProfile({
@@ -100,6 +102,9 @@ function AddProfile({
 export default function ManageAccounts() {
   const {
     snapshot,
+    weekly,
+    tick,
+    schedule,
     board,
     apps,
     error,
@@ -141,6 +146,14 @@ export default function ManageAccounts() {
             shortcut={{ modifiers: ["cmd"], key: "r" }}
           />
         ) : null}
+        {p && !busy && !checking ? (
+          <Action.Push
+            title="查看 Token 用量"
+            icon={Icon.BarChart}
+            shortcut={{ modifiers: ["cmd"], key: "u" }}
+            target={<ActivityDetail profile={p} />}
+          />
+        ) : null}
         {!addFirst ? add : null}
         {error ? <Action.OpenInBrowser title="获取桌面端" url="https://chatgpt.com/codex" /> : null}
         {!busy && !checking && (profiles.length > 0 || error) ? (
@@ -153,7 +166,7 @@ export default function ManageAccounts() {
                 await confirmAlert({
                   title: "清除全部账号登记？",
                   message:
-                    "这会移除本插件保存的所有备用登录和本地额度记录。桌面端当前登录不变，其他账号需重新登录。",
+                    "这会移除本插件保存的所有备用登录、自动激活计划和本地统计记录。桌面端当前登录不变，其他账号需重新登录。",
                   primaryAction: { title: "清除全部登记" },
                 })
               )
@@ -183,6 +196,8 @@ export default function ManageAccounts() {
         accessories={tag ? [{ tag }] : []}
         detail={
           <QuotaDetail
+            plan={weekly.plans[p.id]}
+            enabled={!!weekly.version}
             view={view}
             checking={checking}
             loading={pending}
@@ -201,7 +216,7 @@ export default function ManageAccounts() {
     <List
       isShowingDetail={!!snapshot}
       isLoading={busy || (!snapshot && loading)}
-      searchBarPlaceholder="搜索账号、邮箱或套餐，选中其他账号后回车切换"
+      searchBarPlaceholder="搜索账号、邮箱或套餐 · ⌘U 查看用量 · ⌘K 更多操作"
     >
       {error ? (
         <List.EmptyView
@@ -235,6 +250,16 @@ export default function ManageAccounts() {
                 />
               }
             />
+            {profiles.length > 0 ? (
+              <WeeklyItem
+                profiles={profiles}
+                schedule={weekly}
+                tick={tick}
+                toggle={schedule}
+                disabled={busy || checking}
+                refresh={() => refresh(true)}
+              />
+            ) : null}
           </List.Section>
         </>
       ) : null}

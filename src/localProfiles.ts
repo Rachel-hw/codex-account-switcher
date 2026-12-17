@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open, mkdtemp, rename, rm, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { localReading, requestCodex } from "./codexClient";
+import { IsolatedRequest, localReading, requestCodex } from "./codexClient";
 import { Host, Notice, validateSnapshot } from "./operations";
 
 type Entry = { id: string; label: string; backup?: string };
@@ -136,7 +136,7 @@ export function localProfiles(options: Options) {
       if (records.some((r) => r.id === next.id)) throw new Notice("账号已登记，请在浏览器中选择另一个账号");
       await commit({ id: next.id, label, backup: next.raw });
     } finally {
-      await rm(stage, { recursive: true, force: true });
+      await rm(stage, { recursive: true, force: true, maxRetries: 4 });
     }
   }
   async function switchTo(target: string, expected?: string | null) {
@@ -185,26 +185,38 @@ export function localProfiles(options: Options) {
         });
         return localReading(result, current);
       }
-      const raw = (await entries()).find((entry) => entry.id === target)?.backup;
-      const owner = raw && identity(raw);
-      if (!raw || !owner || owner.id !== target) throw new Notice("缺少匹配的备用登录，请检查账号");
-      const stage = await mkdtemp(join(dir, ".raycast-usage-"));
-      try {
-        const result = await requestCodex(binary, stage, {
-          kind: "usage",
-          signal,
-          session: {
-            accessToken: JSON.parse(raw).tokens.access_token,
-            chatgptAccountId: owner.accountId,
-            chatgptPlanType: owner.plan,
-          },
-        });
-        return localReading(result, owner);
-      } finally {
-        await rm(stage, { recursive: true, force: true });
-      }
+      return isolated(binary, target, { kind: "usage", signal });
     },
+    isolated,
   };
+
+  // 新功能一律使用临时会话，包括当前账号。只在用户查看或任务到期时取出凭证。
+  async function isolated(
+    binary: string,
+    target: string,
+    request: IsolatedRequest | { kind: "usage"; signal: AbortSignal },
+  ) {
+    const record = (await entries()).find((entry) => entry.id === target);
+    if (!record) throw new Notice("账号已移除");
+    const current = await readLogin(dir);
+    const raw = target === current.id ? current.raw : record.backup;
+    const owner = raw && identity(raw);
+    if (!raw || !owner || owner.id !== target) throw new Notice("缺少匹配的备用登录，请检查账号");
+    const stage = await mkdtemp(join(dir, ".raycast-usage-"));
+    try {
+      const result = await requestCodex(binary, stage, {
+        ...request,
+        session: {
+          accessToken: JSON.parse(raw).tokens.access_token,
+          chatgptAccountId: owner.accountId,
+          chatgptPlanType: owner.plan,
+        },
+      });
+      return request.kind === "usage" ? localReading(result, owner) : result;
+    } finally {
+      await rm(stage, { recursive: true, force: true, maxRetries: 4 });
+    }
+  }
 }
 
 export async function ensureLocalDirectory(dir: string) {

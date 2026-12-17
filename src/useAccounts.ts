@@ -1,12 +1,25 @@
-import { Cache, environment, LocalStorage, open, showHUD, showToast, Toast } from "@raycast/api";
+import {
+  launchCommand,
+  LaunchType,
+  Cache,
+  environment,
+  LocalStorage,
+  showHUD,
+  showToast,
+  Toast,
+} from "@raycast/api";
 import { useEffect, useRef, useState } from "react";
-import { codex, desktop, guard, launch, processes, signedBinary, exclusive } from "./mac";
+import { signedBinary, exclusive } from "./mac";
 import { message, Notice, sameProfiles, setup, Snapshot, switchAccount } from "./operations";
 import { dashboard, Dashboard, History, Reading } from "./quota";
 
 import { previewStore, reusable } from "./preview";
-import { localProfiles, ensureLocalDirectory, profilesKey } from "./localProfiles";
-import { requestCodex } from "./codexClient";
+import { profilesKey } from "./localProfiles";
+import { host } from "./host";
+
+import { activityKey } from "./activity";
+import { off, queryBatch, Schedule, tickKey } from "./weekly";
+import { readSchedule, toggleSchedule, clearSchedule, sweep } from "./weeklyStore";
 
 const accountCache = new Cache({ namespace: "account-list" });
 const preview = previewStore(accountCache);
@@ -21,32 +34,50 @@ async function history(): Promise<History> {
 const save = (data: History) => LocalStorage.setItem(cacheKey, JSON.stringify(data));
 
 export function useAccounts() {
-  const host = localProfiles({
-    dir: codex,
-    storage: LocalStorage,
-    launch,
-    processes,
-    async guard() {
-      await guard();
-      await desktop();
-      await ensureLocalDirectory(codex);
-    },
-    commit: (task) => exclusive(environment.supportPath, task),
-    async login(dir, signal) {
-      await requestCodex(await signedBinary(), dir, {
-        kind: "login",
-        open,
-        signal,
-      });
-    },
-  });
+  const [weekly, setWeekly] = useState<Schedule>(off);
+  const [tick, setTick] = useState<number>();
+  async function schedule() {
+    if (busy || checking) return;
+    setBusy(true);
+    try {
+      const next = await toggleSchedule(weekly);
+      setWeekly(next);
+      setTick(undefined);
+      if (next.version) {
+        await showToast({
+          style: Toast.Style.Success,
+          title: "已开启所有账号的自动激活",
+          message: "请确认 Check Weekly Activation 已开启后台刷新",
+        });
+        await refresh(true);
+        await launchCommand({
+          name: "check-weekly",
+          type: LaunchType.Background,
+          context: { initializedVersion: next.version },
+        }).catch(() => {});
+      } else {
+        await showToast({ style: Toast.Style.Success, title: "所有账号的自动激活已关闭" });
+        void refresh();
+      }
+    } catch (e) {
+      await showToast({ style: Toast.Style.Failure, title: message(e) });
+    } finally {
+      setBusy(false);
+    }
+  }
   const usage = useRef<{ cancel: AbortController; done: Promise<void> } | undefined>(undefined);
   async function stopUsage() {
     const current = usage.current;
     current?.cancel.abort();
     await current?.done.catch(() => {});
   }
-  async function loadUsage(state: Snapshot, saved: History, force: boolean, stale: () => boolean) {
+  async function loadUsage(
+    config: Schedule,
+    state: Snapshot,
+    saved: History,
+    force: boolean,
+    stale: () => boolean,
+  ) {
     const active = state.activeProfileId;
     const live: Record<string, Reading> = Object.create(null);
     const queue: string[] = [];
@@ -59,34 +90,40 @@ export function useAccounts() {
     if (!active || !queue.length) return;
     const cancel = new AbortController();
     const done = (async () => {
-      const binary = await signedBinary();
-      if (stale()) return;
-      await host.guard();
       let changed = false;
-      async function worker() {
-        while (!stale() && !cancel.signal.aborted) {
-          const id = queue.shift();
-          if (!id) return;
+      function onReading(id: string, reading: Reading) {
+        if (stale()) return;
+        live[id] = reading;
+        changed = true;
+        setBoard(dashboard(state, live, saved));
+        if (id === active) preview.rememberPanel(state, reading);
+      }
+      function onFailure(id: string, e: unknown) {
+        if (!stale())
+          setIssues((old) => ({
+            ...old,
+            [id]: e instanceof Notice ? message(e) : "额度暂不可用，可按 ⌘R 重试",
+          }));
+      }
+      if (config.version) {
+        const next = await sweep(config, { snapshot: state, signal: cancel.signal, onReading, onFailure });
+        if (!stale()) setWeekly(next);
+      } else {
+        const binary = await signedBinary();
+        if (stale()) return;
+        await host.guard();
+        await queryBatch(queue, async (id) => {
+          if (stale()) return;
           try {
-            const reading = await host.readUsage(binary, id, active!, cancel.signal);
+            const reading = await host.readUsage(binary, id, active, cancel.signal);
             if (stale()) return;
             if (!sameProfiles(state, await host.list())) throw new Notice("账号已变化，请按 ⌘R 刷新");
-            if (stale()) return;
-            live[id] = reading;
-            changed = true;
-            setBoard(dashboard(state, live, saved));
-            if (id === active) preview.rememberPanel(state, reading);
+            onReading(id, reading);
           } catch (e) {
-            if (!stale())
-              setIssues((old) => ({
-                ...old,
-                [id]: e instanceof Notice ? message(e) : "额度暂不可用，可按 ⌘R 重试",
-              }));
+            onFailure(id, e);
           }
-        }
+        });
       }
-      // 限制并发进程数量。各账号独立更新，失败时保留该账号的快照。
-      await Promise.all(Array.from({ length: Math.min(2, queue.length) }, worker));
       if (changed && !stale()) {
         await save(dashboard(state, live, saved).history).catch(() => {
           if (!stale()) setWarning("本地快照保存失败");
@@ -124,6 +161,10 @@ export function useAccounts() {
       await host.guard();
       if (stale()) return;
       const savedPromise = history();
+      const schedulePromise = readSchedule().catch(() => {
+        if (!stale()) setWarning("无法读取自动激活设置");
+        return off();
+      });
       // 进程信息只供展示。执行切换时仍会独立检查两次，不让 ps 阻塞账号列表。
       void host.processes().then(
         (names) => {
@@ -137,16 +178,24 @@ export function useAccounts() {
       if (stale()) return;
       preview.remember(state);
       setSnapshot(state);
-      setChecking(false);
       setBoard((old) => (snapshot && sameProfiles(snapshot, state) ? old : undefined));
-      const saved = await savedPromise;
+      const [saved, config] = await Promise.all([savedPromise, schedulePromise]);
+      if (stale()) return;
+      setWeekly(config);
+      setChecking(false);
+      if (config.version)
+        void LocalStorage.getItem<number>(tickKey)
+          .then((value) => {
+            if (!stale()) setTick(value);
+          })
+          .catch(() => {});
       if (stale()) return;
       if (!state.profiles.length && Object.keys(saved).length) {
         await LocalStorage.removeItem(cacheKey).catch(() => {});
         if (stale()) return;
       }
       try {
-        await loadUsage(state, saved, force, stale);
+        await loadUsage(config, state, saved, force, stale);
       } catch (e) {
         if (!stale()) setWarning(e instanceof Notice ? message(e) : "额度暂不可用，可按 ⌘R 重试");
       }
@@ -221,6 +270,10 @@ export function useAccounts() {
     try {
       await stopUsage();
       await exclusive(environment.supportPath, async () => {
+        await clearSchedule();
+        setWeekly(off());
+        setTick(undefined);
+        await LocalStorage.removeItem(activityKey);
         await LocalStorage.removeItem(profilesKey);
         await LocalStorage.removeItem(cacheKey);
         const empty = { activeProfileId: null, profiles: [] };
@@ -243,6 +296,9 @@ export function useAccounts() {
   }
   return {
     snapshot,
+    weekly,
+    tick,
+    schedule,
     board,
     apps,
     error,

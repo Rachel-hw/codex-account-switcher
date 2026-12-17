@@ -1,5 +1,14 @@
 import { Color, Icon, List } from "@raycast/api";
 import { countdown, dateTime, Display, remaining, WindowUsage } from "./quota";
+import type { Plan } from "./weekly";
+export const status = {
+  ready: "等待重置",
+  sent: "已发送",
+  used: "已有用量，跳过",
+  unknown: "发送结果待确认，已暂停",
+  paused: "查询失败，已暂停",
+  retry: "未发送，稍后重试",
+};
 const Meta = List.Item.Detail.Metadata;
 const tone = (value: number) => (value <= 10 ? Color.Red : value <= 25 ? Color.Orange : Color.Green);
 
@@ -43,12 +52,16 @@ function Window({ label, usage }: { label: string; usage: WindowUsage }) {
 }
 
 export function QuotaDetail({
+  plan,
+  enabled,
   view,
   loading,
   checking,
   apps,
   warning,
 }: {
+  plan?: Plan;
+  enabled: boolean;
   view?: Display;
   loading: boolean;
   checking?: boolean;
@@ -95,6 +108,17 @@ export function QuotaDetail({
           )}
           {warning ? <Meta.Label title="提示" text={warning} /> : null}
           <Meta.Separator />
+          <Meta.Label
+            title="每周自动激活"
+            text={!enabled ? "关闭" : plan ? status[plan.status] : "等待首次检查"}
+          />
+          {plan?.checked ? <Meta.Label title="上次检查" text={dateTime(plan.checked)} /> : null}
+          {plan?.next && plan.status !== "paused" ? (
+            <Meta.Label title="本账号重置时间" text={dateTime(plan.next)} />
+          ) : null}
+          {plan && ["unknown", "paused"].includes(plan.status) ? (
+            <Meta.Label title="恢复" text="核对后重新开启总开关" />
+          ) : null}
           <Meta.Label title="登录管理" text={checking ? "核对中…" : "Codex 桌面端"} />
           {apps.map((app) => (
             <Meta.Label key={app} title="切换前请退出" text={{ value: app, color: Color.Orange }} />

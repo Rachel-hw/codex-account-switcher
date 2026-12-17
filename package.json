@@ -1,6 +1,6 @@
 {
   "name": "codex-account-switcher",
-  "version": "0.0.4",
+  "version": "0.0.5",
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "title": "Codex Profiles",
   "description": "在同一套 Codex 本地环境中切换多个原生登录账号并查看额度。",
@@ -30,6 +30,13 @@
         "codex"
       ],
       "mode": "view"
+    },
+    {
+      "name": "check-weekly",
+      "title": "Check Weekly Activation",
+      "description": "开启自动激活后，每 4 小时联网查询所有账号的额度。仅向符合周重置条件的账号发送简短消息，会消耗额度。",
+      "mode": "no-view",
+      "interval": "4h"
     }
   ],
   "scripts": {

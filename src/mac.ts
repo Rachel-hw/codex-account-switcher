@@ -122,10 +122,14 @@ export async function launch() {
 
 // Raycast 的后台 PID 在命令退出后仍然存活。让内核按文件描述符管理锁，
 // 保留同一 inode，避免上一轮清理时误删下一轮的锁。
-export async function exclusive<T>(support: string, task: () => Promise<T>) {
+export async function exclusive<T>(
+  support: string,
+  task: () => Promise<T>,
+  lock: "account-write.lock" | "weekly-sweep.lock" = "account-write.lock",
+) {
   await mkdir(support, { recursive: true });
   const file = await open(
-    join(support, "account-write.lock"),
+    join(support, lock),
     constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW,
     0o600,
   );
@@ -139,7 +143,12 @@ export async function exclusive<T>(support: string, task: () => Promise<T>) {
       child.once("error", () => reject(new Notice("无法检查账号写入锁，请重试")));
       child.once("close", resolve);
     });
-    if (status === 75) throw new Notice("另一个账号操作尚未结束，请稍后再试");
+    if (status === 75)
+      throw new Notice(
+        lock === "weekly-sweep.lock"
+          ? "正在检查全部账号，稍后刷新即可"
+          : "另一个账号操作尚未结束，请稍后再试",
+      );
     if (status !== 0) throw new Notice("无法检查账号写入锁，请重试");
     return await task();
   } finally {
