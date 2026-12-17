@@ -84,13 +84,13 @@ export function QuotaDetail({
                   <Meta.Label key={i} title={i === 0 ? "最近到期" : "到期时间"} text={dateTime(ms)} />
                 ))}
               <Meta.Separator />
-              <Meta.Label title="数据来源" text={view.source === "cached" ? "本地快照" : "当前登录"} />
+              <Meta.Label title="数据来源" text={view.source === "cached" ? "本地快照" : "Codex 账号额度"} />
               <Meta.Label title="读取时间" text={dateTime(d.readAt)} />
             </>
           ) : (
             <>
               <Meta.Label title="额度" text={loading ? "查询中…" : "尚无记录"} />
-              <Meta.Label title="获取方式" text="切换到此账号后刷新" />
+              {!loading && !warning ? <Meta.Label title="获取方式" text="按 ⌘R 刷新" /> : null}
             </>
           )}
           {warning ? <Meta.Label title="提示" text={warning} /> : null}

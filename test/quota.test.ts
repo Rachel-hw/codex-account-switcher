@@ -14,7 +14,15 @@ const profiles = (id: string): Snapshot => ({
 });
 const reading = (usedPercent: number) =>
   localReading(
-    { rateLimits: { secondary: { windowDurationMins: 10080, usedPercent, resetsAt: 1900000000 } } },
+    {
+      rateLimits: {
+        secondary: {
+          windowDurationMins: 10080,
+          usedPercent,
+          resetsAt: 1900000000,
+        },
+      },
+    },
     { accountId: "a", email: "example@example.invalid" },
   );
 test("percentages use remaining capacity and handle 0 and seconds or ms", () => {
@@ -27,21 +35,22 @@ test("percentages use remaining capacity and handle 0 and seconds or ms", () => 
   assert.equal(countdown(61000, 1000), "1 分钟");
   assert.equal(masked("example@example.invalid"), "e***@example.invalid");
 });
-test("only the active login receives fresh usage, with a snapshot retained across switches", () => {
-  const first = dashboard(profiles("a"), reading(22), {});
+test("each login receives its own usage, with snapshots retained across switches", () => {
+  const first = dashboard(profiles("a"), { a: reading(22), c: reading(75) }, {});
   assert.equal(first.views.a.source, "current");
   assert.equal(first.views.b, undefined);
-  const second = dashboard(profiles("b"), reading(45), first.history);
+  const second = dashboard(profiles("b"), { b: reading(45) }, first.history);
   assert.equal(second.views.a.source, "cached");
   assert.equal(second.views.b.data.week.used, 45);
-  const back = dashboard(profiles("a"), undefined, second.history);
+  const back = dashboard(profiles("a"), {}, second.history);
   assert.equal(back.views.a.source, "cached");
   assert.equal(back.views.a.data.week.used, 22);
   assert.equal(back.views.b.source, "cached");
-  assert.equal(back.views.c, undefined);
+  assert.equal(first.views.c.source, "current");
+  assert.equal(back.views.c.data.week.used, 75);
 });
 test("unregistered history is discarded and hidden", () => {
-  const board = dashboard(profiles("a"), undefined, { previous: { data: reading(1) } });
+  const board = dashboard(profiles("a"), {}, { previous: { data: reading(1) } });
   assert.equal(board.views.previous, undefined);
   assert.equal(board.history.previous, undefined);
 });
@@ -60,7 +69,10 @@ test("only available reset credits contribute expiration times", () => {
     },
     { accountId: "test" },
   );
-  assert.deepEqual(data.cards, { count: 2, expires: [2100000000000, 2200000000000] });
+  assert.deepEqual(data.cards, {
+    count: 2,
+    expires: [2100000000000, 2200000000000],
+  });
 });
 test("missing or invalid quota is not treated as full capacity", () => {
   const data = localReading(

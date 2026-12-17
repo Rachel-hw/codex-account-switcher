@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, open, mkdtemp, rename, rm, unlink } from "node:fs/promises";
 import { join } from "node:path";
+import { localReading, requestCodex } from "./codexClient";
 import { Host, Notice, validateSnapshot } from "./operations";
 
 type Entry = { id: string; label: string; backup?: string };
@@ -42,7 +43,12 @@ export function identity(raw: string) {
       createHash("sha256")
         .update(JSON.stringify([user, accountId]))
         .digest("hex");
-    return { id, accountId, email: claims.email, plan: auth?.chatgpt_plan_type };
+    return {
+      id,
+      accountId,
+      email: claims.email,
+      plan: auth?.chatgpt_plan_type,
+    };
   } catch {
     throw invalid();
   }
@@ -69,7 +75,8 @@ async function readLogin(dir: string) {
 type Options = Pick<Host, "processes" | "guard" | "launch"> & {
   dir: string;
   storage: Storage;
-  login(dir: string): Promise<void>;
+  login(dir: string, signal?: AbortSignal): Promise<void>;
+  commit(task: () => Promise<void>): Promise<void>;
 };
 export function localProfiles(options: Options) {
   const { dir, storage, guard, processes, launch } = options;
@@ -101,23 +108,33 @@ export function localProfiles(options: Options) {
       })),
     });
   }
-  async function enroll(first: boolean, label: string) {
+  async function enroll(first: boolean, label: string, signal?: AbortSignal) {
     const records = await entries();
     const current = await readLogin(dir);
-    if (first && records.length === 0) {
-      // 当前登录以 Codex 自身的文件为准，直到切走才保存最新副本。
-      await save([{ id: current.id, label }]);
-      return;
-    }
-    if (first || !records.some((r) => r.id === current.id)) throw new Notice("当前登录有变，请刷新");
+    if (first !== (records.length === 0) || (!first && !records.some((r) => r.id === current.id)))
+      throw new Notice("当前登录有变，请刷新");
+    const checkCanceled = () => {
+      if (signal?.aborted) throw new Notice("已取消登录，可以重试");
+    };
+    // 浏览器授权可持续几分钟。仅在写入时上锁，并拒绝覆盖等待期间发生的变更。
+    const commit = (entry: Entry) =>
+      options.commit(async () => {
+        await guard();
+        const latest = await entries();
+        if (JSON.stringify(latest) !== JSON.stringify(records) || (await readLogin(dir)).id !== current.id)
+          throw new Notice("登录或账号列表已变化，请刷新后重试");
+        checkCanceled();
+        await save([...latest, entry]);
+      });
+    checkCanceled();
+    if (first) return commit({ id: current.id, label });
     const stage = await mkdtemp(join(dir, ".raycast-login-"));
     try {
-      await options.login(stage);
+      await options.login(stage, signal);
+      checkCanceled();
       const next = await readLogin(stage);
       if (records.some((r) => r.id === next.id)) throw new Notice("账号已登记，请在浏览器中选择另一个账号");
-      await guard();
-      if ((await readLogin(dir)).id !== current.id) throw new Notice("当前登录已变化，未添加");
-      await save([...records, { id: next.id, label, backup: next.raw }]);
+      await commit({ id: next.id, label, backup: next.raw });
     } finally {
       await rm(stage, { recursive: true, force: true });
     }
@@ -158,9 +175,34 @@ export function localProfiles(options: Options) {
     list,
     enroll,
     switchTo,
-    readIdentity: async () => {
-      const { id, accountId, email, plan } = await readLogin(dir);
-      return { id, accountId, email, plan };
+    async readUsage(binary: string, target: string, active: string, signal: AbortSignal) {
+      const current = await readLogin(dir);
+      if (current.id !== active) throw new Notice("当前账号已变化，请刷新");
+      if (target === active) {
+        const result = await requestCodex(binary, dir, {
+          kind: "usage",
+          signal,
+        });
+        return localReading(result, current);
+      }
+      const raw = (await entries()).find((entry) => entry.id === target)?.backup;
+      const owner = raw && identity(raw);
+      if (!raw || !owner || owner.id !== target) throw new Notice("缺少匹配的备用登录，请检查账号");
+      const stage = await mkdtemp(join(dir, ".raycast-usage-"));
+      try {
+        const result = await requestCodex(binary, stage, {
+          kind: "usage",
+          signal,
+          session: {
+            accessToken: JSON.parse(raw).tokens.access_token,
+            chatgptAccountId: owner.accountId,
+            chatgptPlanType: owner.plan,
+          },
+        });
+        return localReading(result, owner);
+      } finally {
+        await rm(stage, { recursive: true, force: true });
+      }
     },
   };
 }

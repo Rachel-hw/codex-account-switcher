@@ -4,9 +4,9 @@ import { codex, desktop, guard, launch, processes, signedBinary, exclusive } fro
 import { message, Notice, sameProfiles, setup, Snapshot, switchAccount } from "./operations";
 import { dashboard, Dashboard, History, Reading } from "./quota";
 
-import { previewStore } from "./preview";
+import { previewStore, reusable } from "./preview";
 import { localProfiles, ensureLocalDirectory, profilesKey } from "./localProfiles";
-import { requestCodex, localReading } from "./codexClient";
+import { requestCodex } from "./codexClient";
 
 const accountCache = new Cache({ namespace: "account-list" });
 const preview = previewStore(accountCache);
@@ -31,31 +31,71 @@ export function useAccounts() {
       await desktop();
       await ensureLocalDirectory(codex);
     },
-    async login(dir) {
-      await requestCodex(await signedBinary(), dir, { kind: "login", open });
+    commit: (task) => exclusive(environment.supportPath, task),
+    async login(dir, signal) {
+      await requestCodex(await signedBinary(), dir, {
+        kind: "login",
+        open,
+        signal,
+      });
     },
   });
-  const usage = useRef<{ cancel: AbortController; done: Promise<Reading> } | undefined>(undefined);
+  const usage = useRef<{ cancel: AbortController; done: Promise<void> } | undefined>(undefined);
   async function stopUsage() {
     const current = usage.current;
     current?.cancel.abort();
     await current?.done.catch(() => {});
   }
-  async function loadUsage(state: Snapshot) {
+  async function loadUsage(state: Snapshot, saved: History, force: boolean, stale: () => boolean) {
+    const active = state.activeProfileId;
+    const live: Record<string, Reading> = Object.create(null);
+    const queue: string[] = [];
+    for (const { id } of state.profiles) {
+      const cached = id === active ? preview.recent(state) : saved[id]?.data;
+      if (!force && cached && reusable(cached)) live[id] = cached;
+      else queue.push(id);
+    }
+    setBoard(dashboard(state, live, saved));
+    if (!active || !queue.length) return;
     const cancel = new AbortController();
     const done = (async () => {
       const binary = await signedBinary();
-      if (cancel.signal.aborted) throw Error();
+      if (stale()) return;
       await host.guard();
-      const owner = await host.readIdentity();
-      if (owner.id !== state.activeProfileId) throw Error();
-      const result = await requestCodex(binary, codex, { kind: "usage", signal: cancel.signal });
-      if (!sameProfiles(state, await host.list())) throw new Notice("账号已变化，请按 ⌘R 刷新");
-      return localReading(result, owner);
+      let changed = false;
+      async function worker() {
+        while (!stale() && !cancel.signal.aborted) {
+          const id = queue.shift();
+          if (!id) return;
+          try {
+            const reading = await host.readUsage(binary, id, active!, cancel.signal);
+            if (stale()) return;
+            if (!sameProfiles(state, await host.list())) throw new Notice("账号已变化，请按 ⌘R 刷新");
+            if (stale()) return;
+            live[id] = reading;
+            changed = true;
+            setBoard(dashboard(state, live, saved));
+            if (id === active) preview.rememberPanel(state, reading);
+          } catch (e) {
+            if (!stale())
+              setIssues((old) => ({
+                ...old,
+                [id]: e instanceof Notice ? message(e) : "额度暂不可用，可按 ⌘R 重试",
+              }));
+          }
+        }
+      }
+      // 限制并发进程数量。各账号独立更新，失败时保留该账号的快照。
+      await Promise.all(Array.from({ length: Math.min(2, queue.length) }, worker));
+      if (changed && !stale()) {
+        await save(dashboard(state, live, saved).history).catch(() => {
+          if (!stale()) setWarning("本地快照保存失败");
+        });
+      }
     })();
     usage.current = { cancel, done };
     try {
-      return await done;
+      await done;
     } finally {
       if (usage.current?.done === done) usage.current = undefined;
     }
@@ -65,6 +105,7 @@ export function useAccounts() {
   const [board, setBoard] = useState<Dashboard>();
   const [apps, setApps] = useState<string[]>([]);
   const [error, setError] = useState("");
+  const [issues, setIssues] = useState<Record<string, string>>({});
   const [warning, setWarning] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -77,6 +118,7 @@ export function useAccounts() {
     setChecking(true);
     setError("");
     setWarning("");
+    setIssues({});
     try {
       await stopUsage();
       await host.guard();
@@ -103,18 +145,8 @@ export function useAccounts() {
         await LocalStorage.removeItem(cacheKey).catch(() => {});
         if (stale()) return;
       }
-      const recent = force ? undefined : preview.recent(state);
-      setBoard(dashboard(state, recent, saved));
-      if (recent || !state.profiles.length) return;
       try {
-        const reading = await loadUsage(state);
-        if (stale()) return;
-        const full = dashboard(state, reading, saved);
-        setBoard(full);
-        preview.rememberPanel(state, reading);
-        await save(full.history).catch(() => {
-          if (!stale()) setWarning("本地快照保存失败");
-        });
+        await loadUsage(state, saved, force, stale);
       } catch (e) {
         if (!stale()) setWarning(e instanceof Notice ? message(e) : "额度暂不可用，可按 ⌘R 重试");
       }
@@ -150,7 +182,10 @@ export function useAccounts() {
     if (busy || !snapshot || checking) return;
     setBusy(true);
     generation.current++;
-    const toast = await showToast({ style: Toast.Style.Animated, title: "正在检查切换条件" });
+    const toast = await showToast({
+      style: Toast.Style.Animated,
+      title: "正在检查切换条件",
+    });
     try {
       await stopUsage();
       const result = await exclusive(environment.supportPath, () =>
@@ -166,13 +201,13 @@ export function useAccounts() {
       setBusy(false);
     }
   }
-  async function enroll(label: string) {
+  async function enroll(label: string, signal?: AbortSignal) {
     if (!snapshot || checking) throw new Notice("请先刷新账号列表");
     generation.current++;
     setBusy(true);
     try {
       await stopUsage();
-      const after = await exclusive(environment.supportPath, () => setup(host, snapshot, label));
+      const after = await setup(host, snapshot, label, signal);
       preview.remember(after);
     } finally {
       setBusy(false);
@@ -192,9 +227,15 @@ export function useAccounts() {
         preview.remember(empty);
         preview.rememberPanel(empty);
       });
-      await showToast({ style: Toast.Style.Success, title: "已清除账号登记，桌面端登录保持不变" });
+      await showToast({
+        style: Toast.Style.Success,
+        title: "已清除账号登记，桌面端登录保持不变",
+      });
     } catch {
-      await showToast({ style: Toast.Style.Failure, title: "清除未完成，请检查本机记录" });
+      await showToast({
+        style: Toast.Style.Failure,
+        title: "清除未完成，请检查本机记录",
+      });
     } finally {
       setBusy(false);
       void refresh();
@@ -206,6 +247,7 @@ export function useAccounts() {
     apps,
     error,
     warning,
+    issues,
     busy,
     loading,
     checking,

@@ -9,7 +9,7 @@ export type Host = {
   guard(): Promise<void>;
   list(): Promise<Snapshot>;
   switchTo(id: string, expected?: string | null): Promise<void>;
-  enroll(current: boolean, label: string): Promise<void>;
+  enroll(current: boolean, label: string, signal?: AbortSignal): Promise<void>;
   launch(): Promise<void>;
 };
 
@@ -97,13 +97,13 @@ export function sameProfiles(a: Snapshot, b: Snapshot) {
   );
 }
 
-export async function setup(host: Host, expected: Snapshot, input: string) {
+export async function setup(host: Host, expected: Snapshot, input: string, signal?: AbortSignal) {
   await host.guard();
   const before = await host.list();
   if (!sameProfiles(before, expected)) throw new Notice("账号列表已变化，请刷新后重试");
   const label = accountName(input, before.profiles);
   const count = before.profiles.length;
-  await host.enroll(count === 0, label);
+  await host.enroll(count === 0, label, signal);
   const after = await host.list();
   if (
     after.profiles.length !== count + 1 ||

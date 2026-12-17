@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Host, setup, Snapshot, switchAccount, accountName, validateSnapshot } from "../src/operations";
@@ -155,6 +155,8 @@ test(
   async () => {
     const dir = await mkdtemp(join(tmpdir(), "codex-account-test-"));
     try {
+      // Even a still-running Raycast backend PID in an old lock must not block a retry.
+      await writeFile(join(dir, "account-operation.lock"), String(process.pid));
       await exclusive(dir, async () =>
         assert.rejects(
           exclusive(dir, async () => 1),

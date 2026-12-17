@@ -9,11 +9,24 @@ const accountsKey = "local-accounts-v2";
 const panelKey = "local-reading-v2";
 const minute = 60_000;
 
+export function reusable(data?: Reading, now = Date.now()) {
+  if (!data || !Number.isFinite(data.readAt)) return false;
+  const age = now - data.readAt;
+  if (age < 0 || age >= minute) return false;
+  if ([data.week, data.short, data.month].some((w) => !w || (w.reset !== undefined && w.reset <= now)))
+    return false;
+  return !data.cards?.expires?.some((t) => t <= now);
+}
+
 // 升级时不复用其他来源的账号列表。预览只包含渲染所需字段。
 function minimal(snapshot: Snapshot): Snapshot {
   return {
     activeProfileId: snapshot.activeProfileId,
-    profiles: snapshot.profiles.map(({ id, label, state }) => ({ id, label, state })),
+    profiles: snapshot.profiles.map(({ id, label, state }) => ({
+      id,
+      label,
+      state,
+    })),
   };
 }
 
@@ -41,11 +54,7 @@ export function previewStore(storage: Storage) {
         const saved = JSON.parse(storage.get(panelKey) ?? "null");
         if (!saved || !sameProfiles(snapshot, saved.snapshot)) return;
         const data: Reading = saved.data;
-        const age = now - data.readAt;
-        if (!Number.isFinite(age) || age < 0 || age >= minute) return;
-        if ([data.week, data.short, data.month].some((w) => w.reset !== undefined && w.reset <= now)) return;
-        if (data.cards?.expires.some((t) => t <= now)) return;
-        return data;
+        return reusable(data, now) ? data : undefined;
       } catch {
         return;
       }

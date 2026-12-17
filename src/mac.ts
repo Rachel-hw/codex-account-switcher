@@ -1,7 +1,7 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { homedir } from "node:os";
-import { access, mkdir, readFile, unlink } from "node:fs/promises";
+import { access, mkdir, readFile, open } from "node:fs/promises";
 import { constants } from "node:fs";
 import { basename, join } from "node:path";
 import { parse } from "smol-toml";
@@ -120,18 +120,29 @@ export async function launch() {
   await run("/usr/bin/open", [bundle], { timeout: 8000 });
 }
 
-// 防止重复触发账号操作，保护读列表、切换和复核这一整段操作。
+// Raycast 的后台 PID 在命令退出后仍然存活。让内核按文件描述符管理锁，
+// 保留同一 inode，避免上一轮清理时误删下一轮的锁。
 export async function exclusive<T>(support: string, task: () => Promise<T>) {
   await mkdir(support, { recursive: true });
-  const lock = join(support, "account-operation.lock");
+  const file = await open(
+    join(support, "account-write.lock"),
+    constants.O_CREAT | constants.O_RDWR | constants.O_NOFOLLOW,
+    0o600,
+  );
   try {
-    await run("/usr/bin/shlock", ["-p", String(process.pid), "-f", lock]);
-  } catch {
-    throw new Notice("另一个账号操作尚未结束，请稍后再试");
-  }
-  try {
+    const status = await new Promise<number | null>((resolve, reject) => {
+      // lockf 的 fd 模式会将锁保留在父进程共享的打开文件上。
+      const child = spawn("/usr/bin/lockf", ["-s", "-t", "0", "3"], {
+        stdio: ["ignore", "ignore", "ignore", file.fd],
+        timeout: 3000,
+      });
+      child.once("error", () => reject(new Notice("无法检查账号写入锁，请重试")));
+      child.once("close", resolve);
+    });
+    if (status === 75) throw new Notice("另一个账号操作尚未结束，请稍后再试");
+    if (status !== 0) throw new Notice("无法检查账号写入锁，请重试");
     return await task();
   } finally {
-    await unlink(lock).catch(() => {});
+    await file.close();
   }
 }

@@ -14,11 +14,11 @@ export type Reading = {
 // 沿用 v0.0.2 的独立账号历史结构。每份快照只属于本机记录的登录和工作区。
 export type History = Record<string, { data: Reading }>;
 export type Display = { data: Reading; source: "current" | "cached" };
-export function dashboard(state: Snapshot, current: Reading | undefined, saved: History) {
+export function dashboard(state: Snapshot, readings: Record<string, Reading>, saved: History) {
   const views: Record<string, Display> = Object.create(null);
   const history: History = Object.create(null);
   for (const { id } of state.profiles) {
-    const live = id === state.activeProfileId ? current : undefined;
+    const live = readings[id];
     const data = live ?? saved[id]?.data;
     if (!data?.week || !data.month || !data.short || !Number.isFinite(data.readAt)) continue;
     views[id] = { data, source: live ? "current" : "cached" };

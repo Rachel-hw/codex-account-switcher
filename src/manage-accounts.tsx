@@ -10,19 +10,32 @@ import {
   Toast,
   useNavigation,
 } from "@raycast/api";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { accountName, message, Profile } from "./operations";
 import { QuotaDetail, weeklyTag } from "./QuotaDetail";
 import { useAccounts } from "./useAccounts";
 
-function AddProfile({ profiles, enroll }: { profiles: Profile[]; enroll: (name: string) => Promise<void> }) {
+function AddProfile({
+  profiles,
+  enroll,
+}: {
+  profiles: Profile[];
+  enroll: (name: string, signal?: AbortSignal) => Promise<void>;
+}) {
   const { pop } = useNavigation();
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string>();
+  const attempt = useRef<AbortController | undefined>(undefined);
+  useEffect(
+    () => () => {
+      attempt.current?.abort();
+    },
+    [],
+  );
   const first = profiles.length === 0;
   const title = first ? "登记当前账号" : "添加账号";
   async function submit({ label }: { label: string }) {
-    if (running) return;
+    if (attempt.current) return;
     let name: string;
     try {
       name = accountName(label, profiles);
@@ -30,19 +43,24 @@ function AddProfile({ profiles, enroll }: { profiles: Profile[]; enroll: (name: 
       setError(message(e));
       return;
     }
+    const controller = new AbortController();
+    attempt.current = controller;
     setRunning(true);
+    setError(undefined);
     const toast = await showToast({
       style: Toast.Style.Animated,
       title: first ? "正在登记账号" : "请在浏览器中完成登录",
     });
     try {
-      await enroll(name);
+      await enroll(name, controller.signal);
       toast.style = Toast.Style.Success;
       toast.title = "已添加 " + name;
       pop();
     } catch (e) {
       toast.style = Toast.Style.Failure;
       toast.title = message(e);
+    } finally {
+      attempt.current = undefined;
       setRunning(false);
     }
   }
@@ -52,7 +70,11 @@ function AddProfile({ profiles, enroll }: { profiles: Profile[]; enroll: (name: 
       isLoading={running}
       actions={
         <ActionPanel>
-          <Action.SubmitForm title={first ? title : "打开浏览器登录"} onSubmit={submit} />
+          {running && !first ? (
+            <Action title="取消登录" icon={Icon.XMarkCircle} onAction={() => attempt.current?.abort()} />
+          ) : (
+            <Action.SubmitForm title={first ? title : "打开浏览器登录"} onSubmit={submit} />
+          )}
         </ActionPanel>
       }
     >
@@ -68,7 +90,7 @@ function AddProfile({ profiles, enroll }: { profiles: Profile[]; enroll: (name: 
         text={
           first
             ? "登记当前桌面端的 ChatGPT 登录。切换时插件会读取和替换 ~/.codex/auth.json，备用登录保存在 Raycast 本地加密存储中。仅登记你自己的账号。"
-            : "使用 Codex 桌面端自带的登录流程。请在浏览器中选择另一个账号，登录完成前保持面板打开。备用登录保存在 Raycast 本地加密存储中。"
+            : "在浏览器中选择另一个账号，登录完成前保持面板打开。若浏览器登录失败，可在此取消登录并重试。备用登录保存在 Raycast 本地加密存储中。"
         }
       />
     </Form>
@@ -82,6 +104,7 @@ export default function ManageAccounts() {
     apps,
     error,
     warning,
+    issues,
     loading,
     checking,
     busy,
@@ -144,13 +167,14 @@ export default function ManageAccounts() {
   function item(p: Profile) {
     const view = board?.views[p.id];
     const tag = weeklyTag(view);
+    const pending = loading && !issues[p.id] && view?.source !== "current";
     const active = p.state === "active";
     return (
       <List.Item
         key={p.id}
         id={p.id}
         title={p.label}
-        subtitle={tag ? undefined : (view?.data.plan ?? (loading ? "" : "暂无额度"))}
+        subtitle={tag ? undefined : (view?.data.plan ?? (pending ? "查询中…" : "暂无额度"))}
         icon={{
           source: active ? Icon.CheckCircle : Icon.Person,
           tintColor: active ? Color.Green : Color.SecondaryText,
@@ -158,7 +182,13 @@ export default function ManageAccounts() {
         keywords={[view?.data.email ?? "", view?.data.plan ?? ""]}
         accessories={tag ? [{ tag }] : []}
         detail={
-          <QuotaDetail view={view} checking={checking} loading={loading} apps={apps} warning={warning} />
+          <QuotaDetail
+            view={view}
+            checking={checking}
+            loading={pending}
+            apps={apps}
+            warning={issues[p.id] || warning}
+          />
         }
         actions={actions(p)}
       />

@@ -43,6 +43,7 @@ async function fixture(t: TestContext) {
         env.stored = value;
       },
     },
+    commit: (task) => task(),
     async guard() {},
     async launch() {
       env.launched++;
@@ -183,4 +184,155 @@ echo '{"method":"account/login/completed","params":{"loginId":"a","success":true
       assert(!opened);
     }
   }
+});
+
+test("a canceled browser attempt removes its temporary login and allows an immediate retry", async (t) => {
+  const { dir, env, file } = await fixture(t);
+  const controller = new AbortController();
+  let writes = 0;
+  const host = localProfiles({
+    dir,
+    storage: {
+      async getItem() {
+        return env.stored;
+      },
+      async setItem(_key, value) {
+        env.stored = value;
+      },
+    },
+    async launch() {},
+    async guard() {},
+    async processes() {
+      return [];
+    },
+    async commit(task) {
+      writes++;
+      await task();
+    },
+    async login(stage, signal) {
+      assert.equal(writes, 1);
+      await writeFile(join(stage, "auth.json"), login("B"));
+      if (signal) controller.abort();
+    },
+  });
+  await setup(host, await host.list(), "first");
+  const before = await host.list();
+  await assert.rejects(setup(host, before, "second", controller.signal), /已取消/);
+  assert.deepEqual(await readdir(dir), ["auth.json"]);
+  assert.equal(await readFile(file, "utf8"), login("A"));
+  assert.deepEqual(await host.list(), before);
+  assert.equal((await setup(host, before, "second")).profiles.length, 2);
+  assert.equal(writes, 2);
+});
+
+test("a late login cannot overwrite an account added during browser authorization", async (t) => {
+  const { dir, env, host, add } = await fixture(t);
+  await add("first");
+  const delayed = localProfiles({
+    dir,
+    storage: {
+      async getItem() {
+        return env.stored;
+      },
+      async setItem(_key, value) {
+        env.stored = value;
+      },
+    },
+    async launch() {},
+    async guard() {},
+    async processes() {
+      return [];
+    },
+    commit: (task) => task(),
+    async login(stage) {
+      await add("newer");
+      await writeFile(join(stage, "auth.json"), login("C"));
+    },
+  });
+  await assert.rejects(setup(delayed, await host.list(), "older"), /账号列表已变化/);
+  assert.deepEqual(
+    (await host.list()).profiles.map((p) => p.label),
+    ["first", "newer"],
+  );
+  assert.deepEqual(await readdir(dir), ["auth.json"]);
+});
+
+test(
+  "login cancellation interrupts a missing callback even if opening the URL never resolves",
+  { timeout: 5000 },
+  async (t) => {
+    const { dir } = await fixture(t);
+    const exe = join(dir, "fake-codex");
+    await writeFile(
+      exe,
+      `#!/bin/sh
+read init
+echo '{"id":1,"result":{}}'
+read notice
+read request
+echo '{"id":2,"result":{"loginId":"a","authUrl":"https://auth.openai.com/login"}}'
+read pending
+`,
+      { mode: 0o700 },
+    );
+    for (let i = 0; i < 2; i++) {
+      const controller = new AbortController();
+      await assert.rejects(
+        requestCodex(exe, dir, {
+          kind: "login",
+          signal: controller.signal,
+          open: async () => {
+            controller.abort();
+            return new Promise(() => {});
+          },
+        }),
+        /已取消/,
+      );
+    }
+  },
+);
+
+test("backup usage uses only an ephemeral access token and leaves both logins intact", async (t) => {
+  const { dir, file, env, host, add } = await fixture(t);
+  await add("first");
+  await add("second");
+  const saved = env.stored;
+  const exe = join(dir, "quota");
+  await writeFile(
+    exe,
+    `#!/bin/sh
+case "$3" in *ephemeral*) ;; *) exit 1;; esac
+test ! -e "$CODEX_HOME/auth.json" || exit 2
+read init
+echo '{"id":1,"result":{"codexHome":"'$CODEX_HOME'"}}'
+read notice
+read request
+case "$request" in *refresh_token*|*revision-*|*id_token*) exit 3;; *chatgptAuthTokens*fake*workspace*) ;; *) exit 4;; esac
+echo '{"id":2,"result":{"type":"chatgptAuthTokens"}}'
+read usage
+case "$usage" in *account/rateLimits/read*) ;; *) exit 5;; esac
+echo '{"id":3,"result":{"accountId":"workspace","rateLimits":{"secondary":{"windowDurationMins":10080,"usedPercent":41}},"rateLimitResetCredits":{"availableCount":1}}}'
+`,
+    { mode: 0o700 },
+  );
+  const read = () =>
+    host.readUsage(exe, identity(login("B")).id, identity(login("A")).id, new AbortController().signal);
+  const result = await read();
+  assert.equal(result.email, "B***@example.invalid");
+  assert.equal(result.week.used, 41);
+  assert.equal(result.cards?.count, 1);
+  assert.equal(JSON.stringify(result).includes("fake"), false);
+  const script = await readFile(exe, "utf8");
+  await writeFile(exe, script.replace('"accountId":"workspace"', '"accountId":"other"'));
+  await assert.rejects(read());
+  await writeFile(
+    exe,
+    script.replace('"id":3,"result"', '"id":3,"method":"account/chatgptAuthTokens/refresh","result"'),
+  );
+  await assert.rejects(read(), /备用登录需更新/);
+  assert.equal(env.stored, saved);
+  assert.equal(await readFile(file, "utf8"), login("A"));
+  assert.deepEqual((await readdir(dir)).sort(), ["auth.json", "quota"]);
+  env.stored = saved!.replace(JSON.stringify(login("B")), JSON.stringify(login("C")));
+  await assert.rejects(read(), /缺少匹配/);
 });
